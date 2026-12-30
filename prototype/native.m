@@ -130,77 +130,36 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 @end
 
 @implementation Tiny (Views)
-// Let AppKit align the window controls and both headers on the same centerline.
-- (void)installHeader:(NSWindow *)window {
-    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"main"];
-    toolbar.delegate = self;
-    toolbar.displayMode = NSToolbarDisplayModeIconOnly;
-    window.toolbarStyle = NSWindowToolbarStyleUnified;
-    window.titleVisibility = NSWindowTitleHidden;
-    window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
-    window.titlebarAppearsTransparent = YES;
-    window.backgroundColor = ComponentColor(@"canvas");
-    window.toolbar = toolbar;
-}
-
-- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
-    return @[@"heading",NSToolbarFlexibleSpaceItemIdentifier,@"actions"];
-}
-
-- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
-    return [self toolbarDefaultItemIdentifiers:toolbar];
-}
-
-- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key willBeInsertedIntoToolbar:(BOOL)flag {
-    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
-    item.bordered = NO;
-    item.autovalidates = NO;
-    NSStackView *stack = [NSStackView new];
-    stack.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    stack.alignment = NSLayoutAttributeCenterY;
-    stack.spacing = 8;
-    stack.detachesHiddenViews = NO;
-    if ([key isEqual:@"heading"]) {
-        NSImageView *logo = [NSImageView imageViewWithImage:Mascot(self.settings)];
-        [logo.widthAnchor constraintEqualToConstant:22].active = YES;
-        [logo.heightAnchor constraintEqualToConstant:22].active = YES;
-        [stack addArrangedSubview:logo];
-        [stack addArrangedSubview:Label(@"Tiny Assets",15,YES)];
-    } else {
-        for (NSArray *spec in @[@[@"files",@"plus"],@[@"automation",@"folder"],@[@"settings",@"gearshape"]]) {
+// The traffic lights belong to AppKit. Actions sit directly in the content view.
+- (void)updateHeader:(NSWindow *)window {
+    NSView *root = window.contentView;
+    NSView *actions = self.windowActions;
+    if (!actions) {
+        actions = [NSView new];
+        actions.identifier = @"windowActions";
+        self.windowActions = actions;
+        for (NSArray *spec in @[@[@"settings",@"gearshape"],@[@"automation",@"folder"],@[@"files",@"plus"]]) {
             NSButton *button = MainButton(@"",spec[0],self);
             button.image = [NSImage imageWithSystemSymbolName:spec[1] accessibilityDescription:nil];
-            button.imagePosition = NSImageOnly;
-            [button.widthAnchor constraintGreaterThanOrEqualToConstant:32].active = YES;
-            [button.heightAnchor constraintEqualToConstant:32].active = YES;
-            [stack addArrangedSubview:button];
+            [actions addSubview:button];
         }
+        [root addSubview:actions];
     }
-    item.view = stack;
-    return item;
-}
-
-- (void)updateHeader:(NSWindow *)window {
-    for (NSToolbarItem *item in window.toolbar.items) {
-        NSStackView *stack = (NSStackView *)item.view;
-        if ([item.itemIdentifier isEqual:@"heading"]) {
-            NSTextField *title = (NSTextField *)stack.arrangedSubviews.lastObject;
-            if (![title.stringValue isEqual:window.title]) title.stringValue = window.title;
-        } else if ([item.itemIdentifier isEqual:@"actions"]) {
-            NSArray *labels = @[@"app.addImages",@"watch.active",@"app.settings"];
-            for (NSUInteger i=0;i<labels.count;i++) {
-                NSButton *button = (NSButton *)stack.arrangedSubviews[i];
-                button.enabled = !self.preferences;
-                button.toolTip = button.accessibilityLabel = Tr(labels[i]);
-                if (i==0) button.hidden = ![self.queue[@"jobs"] count];
-                if (i==1) {
-                    button.hidden = ![self.settings[@"watchEnabled"] boolValue];
-                    button.title = button.toolTip;
-                    button.imagePosition = NSImageLeft;
-                }
-            }
-        }
+    CGFloat width = 0;
+    for (NSButton *button in actions.subviews.reverseObjectEnumerator) {
+        BOOL watch = [button.identifier isEqual:@"automation"];
+        BOOL add = [button.identifier isEqual:@"files"];
+        button.hidden = (watch && ![self.settings[@"watchEnabled"] boolValue]) || (add && ![self.queue[@"jobs"] count]);
+        if (button.hidden) continue;
+        NSString *label = Tr(watch ? @"watch.active" : add ? @"app.addImages" : @"app.settings");
+        button.toolTip = button.accessibilityLabel = label;
+        button.title = watch ? label : @"";
+        button.imagePosition = watch ? NSImageLeft : NSImageOnly;
+        CGFloat w = watch ? ceil(button.intrinsicContentSize.width)+16 : 30;
+        button.frame = NSMakeRect(width,0,w,30);
+        width += w+6;
     }
+    actions.frame = NSMakeRect(NSWidth(root.bounds)-10-width,NSHeight(root.bounds)-31,width,30);
 }
 
 - (void)choose:(NSString *)kind {
@@ -290,14 +249,6 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
     self.tray.button.image=icon;
     self.tray.menu=trayMenu;
 }
-// AppKit applies presentationOptions only while Tiny Assets is active.
-- (void)windowDidBecomeMain:(NSNotification *)note {
-    NSApp.presentationOptions |= NSApplicationPresentationAutoHideMenuBar;
-}
-
-- (void)windowDidResignMain:(NSNotification *)note {
-    NSApp.presentationOptions &= ~NSApplicationPresentationAutoHideMenuBar;
-}
 - (BOOL)windowShouldClose:(NSWindow *)sender {
     if (!self.preferences) return YES;
     [self closeSettings];
@@ -316,18 +267,25 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 }
 - (void)render {
     if (!self.window) {
-        self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,760,680)
+        NSScreen *screen = NSScreen.mainScreen;
+        NSRect available = screen.visibleFrame;
+        NSRect initial = NSMakeRect(0,0,MIN(1140,NSWidth(available)),MIN(1020,NSHeight(available)));
+        self.window=[[NSWindow alloc] initWithContentRect:initial
             styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable|NSWindowStyleMaskFullSizeContentView
-            backing:NSBackingStoreBuffered defer:NO];
+            backing:NSBackingStoreBuffered defer:NO screen:screen];
         self.window.releasedWhenClosed=NO;
         self.window.minSize=NSMakeSize(680,560);
         self.window.title=@"Tiny Assets";
-        [self installHeader:self.window];
+        self.window.titleVisibility=NSWindowTitleHidden;
+        self.window.titlebarAppearsTransparent=YES;
+        self.window.titlebarSeparatorStyle=NSTitlebarSeparatorStyleNone;
         self.window.movableByWindowBackground=YES;
         self.window.opaque=NO; self.window.backgroundColor=NSColor.clearColor;
         self.window.contentView=[[DropView alloc] initWithFrame:self.window.contentView.bounds];
         [self.window.contentView registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
-        [self.window center]; self.window.delegate=self;
+        [self.window center];
+        [self.window setFrame:[self.window constrainFrameRect:self.window.frame toScreen:screen] display:NO];
+        self.window.delegate=self;
     }
     if (self.preferences) {
         [self refreshCorner];
@@ -349,6 +307,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
         NSScrollView *old=[view.subviews.lastObject isKindOfClass:NSScrollView.class] ? (NSScrollView *)view.subviews.lastObject : nil;
         if (old) offset=old.contentView.bounds.origin.y;
     }
+    self.windowActions=nil;
     root.subviews=@[];
     NSView *bg=[NSView new];
     bg.wantsLayer=YES;
@@ -360,7 +319,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
     card.layer.backgroundColor=[surface colorWithAlphaComponent:glass?.88:1].CGColor;
     card.layer.borderColor=Hairline().CGColor;
     card.layer.borderWidth=1;
-    Place(root,card,16,bottom,w-32,h-bottom-56);
+    Place(root,card,16,bottom,w-32,h-bottom-36);
     CGFloat cw=card.bounds.size.width,ch=card.bounds.size.height;
     if (!jobs.count) {
         DropMark *arrow=[DropMark new];

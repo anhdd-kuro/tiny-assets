@@ -22,6 +22,7 @@ NSDictionary *Preset(NSDictionary *settings);
 @interface Tiny : NSObject <NSApplicationDelegate,NSWindowDelegate,NSTextFieldDelegate>
 @property NSWindow *window;
 @property NSView *preferences;
+@property(weak) NSView *windowActions;
 @property NSUInteger historyLimit;
 @property NSStatusItem *tray;
 @property TAServices *services;
@@ -39,7 +40,7 @@ NSDictionary *Preset(NSDictionary *settings);
 - (void)watch:(BOOL)on;
 - (void)persist:(id)value file:(NSString *)name;
 @end
-@interface Tiny (Views) <NSToolbarDelegate>
+@interface Tiny (Views)
 - (void)updateHeader:(NSWindow *)window;
 - (void)action:(id)sender;
 - (void)choose:(NSString *)kind;

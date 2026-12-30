@@ -240,7 +240,11 @@ static uint64_t parallelBudget(NSDictionary *options) {
     [self persist:_settings file:@"settings.json"];
     [self menu]; [self render]; [self settingsView];
 }
-- (void)show { [_window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; }
+// Only explicit user actions (Dock, tray, notifications) request app activation.
+- (void)show {
+    if (!NSApp.active) [NSApp activate];
+    if (!_window.keyWindow) [_window makeKeyAndOrderFront:nil];
+}
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag { [self show]; return NO; }
 - (void)applicationWillTerminate:(NSNotification *)note { TAStopCorner(); [_services command:@"stopWatch" args:@{}]; }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
@@ -291,7 +295,7 @@ static uint64_t parallelBudget(NSDictionary *options) {
         [(DropView *)_window.contentView acceptDrop:board];
         [board releaseGlobally];
     } else {
-        [self show];
+        [_window makeKeyAndOrderFront:nil];
         if ([_settings[@"watchEnabled"] boolValue]) [self watch:YES];
     }
 }

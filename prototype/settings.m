@@ -393,7 +393,7 @@ enum { TAHistoryPage = 50, TAHistoryRow = 44 };
 @implementation Tiny (Settings)
 
 - (void)openSettings {
-    [self show];
+    if (!self.window.keyWindow) [self show];
     if (!self.preferences) {
         [self.window makeFirstResponder:nil];
         NSView *host = self.window.contentView;
@@ -406,7 +406,6 @@ enum { TAHistoryPage = 50, TAHistoryRow = 44 };
         self.preferences = [TAForm new];
         [shade addSubview:self.preferences];
         self.historyLimit = TAHistoryPage;
-        [self updateHeader:self.window];
     }
     [self settingsView];
 }

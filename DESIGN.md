@@ -44,7 +44,7 @@ Use red for the primary action, active switches and brand details. Use burgundy 
 
 Use JetBrains Mono when installed and the native monospaced font otherwise. Let AppKit choose fallback glyphs for Japanese. Body text is 15 pt. Use medium weight for controls and bold for headings. Keep labels readable in Vietnamese, English and Japanese. Allow long labels to wrap. Truncate paths in the middle only when their full value is accessible.
 
-Use a four-point spacing grid, 24 pt outer margins and 16 pt panel padding. Keep window controls, menus, file pickers and keyboard shortcuts native. Use the red dinosaur on the menu bar, toolbar and floating drop target. Finder and Dock share the burgundy app icon.
+Use a four-point spacing grid, 24 pt outer margins and 16 pt panel padding. Keep window controls, menus, file pickers and keyboard shortcuts native. Keep the three native window buttons at the top left. Place actions directly in the content area without a separate title bar. Use the red dinosaur on the menu bar and floating drop target. Finder and Dock share the burgundy app icon.
 
 ## Components
 
