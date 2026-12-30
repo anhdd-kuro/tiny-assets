@@ -9,6 +9,7 @@ void TAStopCorner(void);
 NSString *TASize(long long bytes);
 NSDictionary *TALocale(void);
 NSString *Tr(NSString *key);
+NSImage *Mascot(NSDictionary *settings);
 NSColor *Token(NSString *key);
 NSColor *Hex(unsigned rgb);
 NSButton *Button(NSString *title, NSString *action, id target);

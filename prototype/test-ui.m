@@ -15,6 +15,9 @@ static void Capture(NSView *view, NSRect rect, NSString *name) {
 }
 void TestUI(Tiny *app) {
     NSCAssert(NSProcessInfo.processInfo.environment[@"TINY_ASSETS_DATA"],@"Need temporary profile");
+    NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    app.settings[@"language"]=@"vi";
+    app.settings[@"theme"]=@"classic";
     app.settings[@"cornerEnabled"]=@YES;
     app.settings[@"dropCorner"]=@"topCenter";
     [app render];
@@ -30,6 +33,12 @@ void TestUI(Tiny *app) {
     app.settings[@"notificationsEnabled"]=@NO;
     [app changed];
     [app action:Button(@"",@"settings",app)];
+    [app.window displayIfNeeded]; [app.preferences displayIfNeeded];
+    Capture(app.window.contentView,NSMakeRect(0,612,760,68),@"classic-toolbar.png");
+    Capture(app.window.contentView,NSMakeRect(180,170,400,275),@"classic-drop.png");
+    Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"classic-settings.png");
+    NSImage *classic=Mascot(app.settings);
+    NSCAssert(classic && app.tray.button.image,@"Classic mascot missing");
     for (NSString *language in @[@"vi",@"ja",@"en"]) {
         app.settings[@"language"]=language;
         for (NSString *pane in @[@"images",@"general",@"automation",@"history"]) {
@@ -44,7 +53,10 @@ void TestUI(Tiny *app) {
     NSCAssert(themes.numberOfItems==2,@"Missing theme");
     [themes selectItemAtIndex:1]; [app setting:themes];
     NSCAssert([app.settings[@"theme"] isEqual:@"blood"],@"Theme failed");
+    NSCAssert(Mascot(app.settings) && classic!=Mascot(app.settings),@"Blood mascot missing");
     app.pane=@"images"; [app settingsView];
+    [app.preferences displayIfNeeded];
+    Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"blood-settings.png");
     app.settings[@"quality"]=@67;
     app.settings[@"format"]=@"webp";
     app.settings[@"overwrite"]=@YES;
@@ -69,7 +81,7 @@ void TestUI(Tiny *app) {
     Tiny *loaded=[Tiny new];
     NSCAssert([loaded.selectedPreset isEqual:@"Web"] && [loaded.settings[@"theme"] isEqual:@"blood"],@"Persistence failed");
     [app.window displayIfNeeded]; [app.preferences displayIfNeeded];
-    Capture(app.window.contentView,NSMakeRect(0,590,760,90),@"toolbar.png");
+    Capture(app.window.contentView,NSMakeRect(0,612,760,68),@"toolbar.png");
     Capture(app.window.contentView,NSMakeRect(180,170,400,275),@"drop.png");
     Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"presets.png");
     puts("Native Settings, theme, preset and restart passed");

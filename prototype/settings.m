@@ -19,6 +19,44 @@ static void place(NSView *host, NSView *item, CGFloat x, CGFloat y, CGFloat widt
     [host addSubview:item];
 }
 
+static NSView *plate(NSView *parent, NSRect frame, CGFloat radius, NSColor *fill) {
+    NSView *view = [[NSView alloc] initWithFrame:frame];
+    view.wantsLayer = YES;
+    view.layer.backgroundColor = fill.CGColor;
+    view.layer.cornerRadius = radius;
+    [parent addSubview:view];
+    return view;
+}
+
+static void heading(NSView *form, NSString *text, CGFloat y, NSColor *color) {
+    NSTextField *label = Label(text,16,YES);
+    label.font = [NSFont systemFontOfSize:16 weight:NSFontWeightBold];
+    label.textColor = color;
+    place(form,label,38,y+18,form.bounds.size.width-80,22);
+}
+
+// Keep the AppKit menu, keyboard navigation and accessibility on the real control.
+@interface TAFormatPopup : NSPopUpButton
+@end
+@implementation TAFormatPopup
+- (void)drawRect:(NSRect)dirty {
+    NSRect rect = NSInsetRect(self.bounds,.5,.5);
+    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:8 yRadius:8];
+    [Token(@"middle") setFill]; [path fill];
+    [(NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast ? NSColor.whiteColor : [NSColor.whiteColor colorWithAlphaComponent:.25]) setStroke];
+    [path stroke];
+    NSColor *ink = self.enabled ? Hex(0xf2f0eb) : NSColor.disabledControlTextColor;
+    NSDictionary *attrs = @{NSFontAttributeName:[NSFont systemFontOfSize:14 weight:NSFontWeightMedium], NSForegroundColorAttributeName:ink};
+    [self.titleOfSelectedItem drawInRect:NSMakeRect(12,7,NSWidth(rect)-42,20) withAttributes:attrs];
+    CGFloat x = NSMaxX(rect)-15;
+    NSBezierPath *chevron = [NSBezierPath bezierPath];
+    [chevron moveToPoint:NSMakePoint(x-4,14)];
+    [chevron lineToPoint:NSMakePoint(x,18)];
+    [chevron lineToPoint:NSMakePoint(x+4,14)];
+    [ink setStroke]; [chevron stroke];
+}
+@end
+
 static BOOL confirm(NSString *prompt, NSString *action) {
     NSAlert *alert = [NSAlert new];
     alert.messageText = Tr(prompt);
@@ -89,47 +127,56 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     TAForm *root = [[TAForm alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)];
     root.identifier = self.pane;
     root.wantsLayer = YES;
-    root.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
-    NSColor *accent = Token(@"accent");
+    BOOL dark = [[window.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameDarkAqua,NSAppearanceNameAqua]] isEqual:NSAppearanceNameDarkAqua];
+    BOOL images = [self.pane isEqual:@"images"];
+    NSColor *surface = dark ? Token(@"base") : NSColor.whiteColor;
+    NSColor *accent = dark ? Token(@"primary") : Token(@"accent");
+    NSColor *canvas = dark ? Token(@"canvas") : Hex(0xf2f0eb);
+    NSColor *ink = dark ? Hex(0xf2f0eb) : Token(@"base");
+    root.layer.backgroundColor = canvas.CGColor;
+    plate(root,NSMakeRect(0,0,155,size.height),0,dark ? surface : NSColor.whiteColor);
     NSArray *panes = @[@"images",@"automation",@"general",@"cloud",@"history"];
     NSArray *titles = @[@"settings.images",@"settings.automation",@"settings.general",@"s3.heading",@"history.heading"];
-    NSArray *symbols = @[@"photo",@"gearshape.2",@"slider.horizontal.3",@"icloud",@"clock"];
+    NSArray *symbols = @[@"photo",@"bolt",@"slider.horizontal.3",@"icloud",@"clock.arrow.circlepath"];
     for (NSUInteger i=0; i<panes.count; i++) {
         NSButton *button = settingButton(self,Tr(titles[i]),[@"pane." stringByAppendingString:panes[i]]);
         button.bordered = NO;
         button.alignment = NSTextAlignmentLeft;
         button.image = [NSImage imageWithSystemSymbolName:symbols[i] accessibilityDescription:nil];
         button.imagePosition = NSImageLeading;
-        button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
         BOOL selected = [self.pane isEqual:panes[i]];
-        button.contentTintColor = selected ? NSColor.whiteColor : NSColor.labelColor;
-        if (selected) {
-            NSView *highlight = [NSView new];
-            highlight.wantsLayer = YES;
-            highlight.layer.backgroundColor = accent.CGColor;
-            highlight.layer.cornerRadius = 7;
-            place(root,highlight,12,18+38*i,160,32);
-            place(root,button,20,18+38*i,150,32);
-        } else place(root,button,20,18+38*i,150,32);
+        button.font = [NSFont systemFontOfSize:14 weight:selected ? NSFontWeightSemibold : NSFontWeightMedium];
+        button.contentTintColor = selected ? Token(@"base") : ink;
+        CGFloat sy = 16+39*i;
+        if (selected) plate(root,NSMakeRect(8,sy,139,33),16.5,Token(@"tint"));
+        place(root,button,16,sy,131,33);
     }
     NSBox *line = [NSBox new];
     line.boxType = NSBoxSeparator;
     line.autoresizingMask = NSViewHeightSizable;
-    place(root,line,184,0,1,size.height);
+    place(root,line,155,0,1,size.height);
     NSScrollView *scroll = [NSScrollView new];
     scroll.hasVerticalScroller = YES;
-    scroll.autohidesScrollers = YES;
+    scroll.autohidesScrollers = !images;
+    if (images) scroll.scrollerStyle = NSScrollerStyleLegacy;
     scroll.drawsBackground = NO;
     scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    place(root,scroll,185,0,size.width-185,size.height);
-    CGFloat width = scroll.contentSize.width-12;
+    place(root,scroll,156,0,size.width-156,size.height);
+    CGFloat width = scroll.contentSize.width;
     TAForm *form = [[TAForm alloc] initWithFrame:NSMakeRect(0,0,width,0)];
     form.autoresizingMask = NSViewWidthSizable;
     CGFloat y = 20, x = MIN(222,width*.39), room = width-x-24;
     NSUInteger selected = [panes indexOfObject:self.pane];
     if (selected == NSNotFound) return;
-    place(form,Label(Tr(titles[selected]),18,YES),24,y,width-48,26);
-    y += 42;
+    NSView *card = nil;
+    if (images) {
+        y = 24;
+        room = 224;
+        x = width-40-room;
+    } else {
+        place(form,Label(Tr(titles[selected]),18,YES),24,y,width-48,26);
+        y += 42;
+    }
     uint8_t buffer[16384];
     NSData *section=[self.pane dataUsingEncoding:NSUTF8StringEncoding];
     NSData *model=[NSJSONSerialization dataWithJSONObject:self.settings options:0 error:nil];
@@ -148,27 +195,39 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         id value = s[key] == NSNull.null ? nil : s[key];
         BOOL disabled = [parts[0] hasPrefix:@"disabled"];
         if ([kind isEqual:@"segments"]) {
-            place(form,Label(title,13,YES),24,y,width-48,22);
-            y += 24;
+            plate(form,NSMakeRect(24,y,width-48,124),12,surface);
+            heading(form,title,y,accent);
+            NSView *track = plate(form,NSMakeRect(40,y+56,width-80,52),26,canvas);
+            track.layer.borderWidth = 1;
+            track.layer.borderColor = [ink colorWithAlphaComponent:.14].CGColor;
             NSArray *choices = [parts[4] componentsSeparatedByString:@","];
-            CGFloat cell = (width-48)/choices.count;
+            CGFloat cell = (width-96)/choices.count;
             for (NSUInteger i=0; i<choices.count; i++) {
                 NSArray *pair=[choices[i] componentsSeparatedByString:@":"];
                 NSButton *button=settingButton(self,Tr(pair[1]),@"quality");
                 button.tag=[pair[0] integerValue];
                 button.bordered=NO;
-                button.wantsLayer=YES;
-                button.layer.cornerRadius=18;
-                button.font=[NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
+                button.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
                 button.cell.wraps=YES;
                 BOOL active=button.tag==[value integerValue];
-                button.layer.backgroundColor=(active?accent:NSColor.controlBackgroundColor).CGColor;
-                button.contentTintColor=active?NSColor.whiteColor:NSColor.labelColor;
+                if (active) plate(form,NSMakeRect(45+cell*i,y+61,cell-3,42),21,accent);
+                button.contentTintColor=active ? (dark ? Token(@"base") : NSColor.whiteColor) : (dark ? Hex(0xbacdc6) : NSColor.secondaryLabelColor);
                 button.accessibilityValue=active?@YES:@NO;
-                place(form,button,24+cell*i,y,cell-4,40);
+                place(form,button,49+cell*i,y+61,cell-11,42);
             }
-            y+=54;
+            y+=148;
             continue;
+        }
+        if (images && ([key isEqual:@"overwrite"] || [key isEqual:@"presets"] || [key isEqual:@"resizeEnabled"])) {
+            if (card) {
+                card.frame = NSMakeRect(24,NSMinY(card.frame),width-48,y-NSMinY(card.frame));
+                y += 24;
+            }
+            card = plate(form,NSMakeRect(24,y,width-48,1),12,surface);
+            if ([key isEqual:@"overwrite"]) {
+                heading(form,Tr(@"settings.saveHeading"),y,accent);
+                y+=56;
+            } else y+=16;
         }
         NSControl *control = nil;
         CGFloat w = room;
@@ -180,7 +239,11 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             continue;
         }
         NSTextField *label = [NSTextField wrappingLabelWithString:title];
-        place(form,label,24,y+4,x-30,32);
+        if (images) {
+            label.textColor=disabled ? NSColor.disabledControlTextColor : ink;
+            label.font=[NSFont systemFontOfSize:14 weight:NSFontWeightRegular];
+            place(form,label,38,y+6,x-42,30);
+        } else place(form,label,24,y+4,x-30,32);
         if ([kind isEqual:@"presets"]) {
             NSPopUpButton *popup = [NSPopUpButton new];
             [popup addItemWithTitle:Tr(@"preset.custom")];
@@ -198,6 +261,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             y -= 34;
         } else if ([kind isEqual:@"choice"]) {
             NSPopUpButton *popup = [NSPopUpButton new];
+            if (dark && images) popup = [TAFormatPopup new];
             for (NSString *pair in [parts[4] componentsSeparatedByString:@","]) {
                 NSArray *option = [pair componentsSeparatedByString:@":"];
                 [popup addItemWithTitle:Tr(option[1])];
@@ -245,10 +309,16 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         control.action = @selector(setting:);
         control.enabled = !disabled;
         control.accessibilityLabel = title;
-        place(form,control,x,y,w,28);
-        y += [kind isEqual:@"presets"] ? 74 : 40;
+        CGFloat cx = images ? width-40-w : x;
+        if (images && [kind isEqual:@"toggle"]) {
+            [(NSSwitch *)control setControlSize:NSControlSizeSmall];
+            cx+=5;
+        }
+        place(form,control,cx,y,w,images?32:28);
+        y += [kind isEqual:@"presets"] ? 74 : images ? 48 : 40;
         if ([key isEqual:@"overwrite"] && [value boolValue]) y = detail(form,Tr(@"settings.overwriteWarning"),y,YES);
     }
+    if (card) card.frame = NSMakeRect(24,NSMinY(card.frame),width-48,y-NSMinY(card.frame));
     if ([self.pane isEqual:@"automation"]) y = diagnostics(form,[self.services command:@"getNotificationDiagnostics" args:@{}],y);
     if ([self.pane isEqual:@"history"]) {
         if (![self.queue[@"history"] count]) y = detail(form,Tr(@"history.empty"),y,YES);

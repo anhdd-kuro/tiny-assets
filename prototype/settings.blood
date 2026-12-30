@@ -45,18 +45,18 @@ test "preset does not grant overwrite or inherit cloud access" {
 // Native form schema: pane | control | key | label | options.
 priv fn form() -> str {
     """
-images|presets|presets|preset.title
 images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qualityBalanced,60:settings.qualityStrong
-images|number|quality|preset.quality
+images|toggle|overwrite|settings.overwrite
 images|choice|format|settings.format|original:settings.originalFormat,png:PNG,jpeg:JPEG,webp:WebP,avif:AVIF
+images|folder|outputDirectory|settings.outputFolder
+images|presets|presets|preset.title
+images|number|quality|preset.quality
 images|toggle|resizeEnabled|settings.resize
 images|choice|resizeMode|settings.resizeMode|dimensions:settings.resizeDimensionsMode,percent:settings.resizePercentMode
 images|number|resizePercent|settings.resizePercent
 images|choice|resizeMethod|settings.method|fit:settings.method.fit,cover:settings.method.cover,scale:settings.method.scale,thumb:settings.method.thumb
 images|number|width|settings.width
 images|number|height|settings.height
-images|toggle|overwrite|settings.overwrite
-images|folder|outputDirectory|settings.outputFolder
 automation|folder|watchPath|watch.heading
 automation|toggle|watchEnabled|watch.start
 automation|toggle|cornerEnabled|corner.enabled

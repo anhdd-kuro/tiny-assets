@@ -7,6 +7,7 @@ priv struct Palette {
     middle: u64 = 0x2b5148
     end: u64 = 0x006241
     accent: u64 = 0x00754a
+    primary: u64 = 0x77d6a8
     tint: u64 = 0xd4e9e2
     canvas: u64 = 0x142923
 }
@@ -14,7 +15,7 @@ priv struct Palette {
 @export("ta_palette")
 pub fn palette(red: bool, mut out: [u8]) -> u64 {
     let colors = if red { Palette { base: 0x451421, middle: 0x78223b, end: 0xab1338,
-        accent: 0xac1d42, tint: 0xffdae2, canvas: 0x28151d } } else { Palette {} }
+        accent: 0xac1d42, primary: 0xff9caf, tint: 0xffdae2, canvas: 0x28151d } } else { Palette {} }
     send_text(std.json.encode(colors), mut out)
 }
 

@@ -4,6 +4,10 @@
 NSColor *Hex(unsigned rgb) {
     return [NSColor colorWithSRGBRed:(rgb>>16)/255. green:((rgb>>8)&255)/255. blue:(rgb&255)/255. alpha:1];
 }
+NSImage *Mascot(NSDictionary *settings) {
+    NSString *asset=[settings[@"theme"] isEqual:@"blood"] ? @"dino-blood" : @"dino";
+    return [NSImage imageNamed:asset];
+}
 NSColor *Token(NSString *key) {
     static NSDictionary *palettes[2];
     int index=[[(Tiny *)NSApp.delegate settings][@"theme"] isEqual:@"blood"] ? 1 : 0;
@@ -31,6 +35,34 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     view.frame=NSMakeRect(x,y,w,h);
     [parent addSubview:view];
 }
+// Match the 48-unit download path used by the original drop zone.
+@interface DropMark : NSView
+@property NSColor *ink;
+@end
+@implementation DropMark
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirty {
+    NSBezierPath *line=[NSBezierPath bezierPath];
+    [line moveToPoint:NSMakePoint(24,5)];
+    [line lineToPoint:NSMakePoint(24,29)];
+    [line moveToPoint:NSMakePoint(16,21)];
+    [line lineToPoint:NSMakePoint(24,29)];
+    [line lineToPoint:NSMakePoint(32,21)];
+    [line moveToPoint:NSMakePoint(9,28)];
+    [line appendBezierPathWithArcFromPoint:NSMakePoint(9,42) toPoint:NSMakePoint(13,42) radius:4];
+    [line appendBezierPathWithArcFromPoint:NSMakePoint(39,42) toPoint:NSMakePoint(39,38) radius:4];
+    [line lineToPoint:NSMakePoint(39,28)];
+    NSAffineTransform *transform=[NSAffineTransform transform];
+    [transform translateXBy:12 yBy:12];
+    [transform scaleBy:2./3.];
+    [line transformUsingAffineTransform:transform];
+    line.lineWidth=2.2*2/3;
+    line.lineCapStyle=NSLineCapStyleRound;
+    line.lineJoinStyle=NSLineJoinStyleRound;
+    [self.ink setStroke]; [line stroke];
+}
+@end
+
 @interface Rows:NSView
 @end
 @implementation Rows
@@ -144,9 +176,10 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     entry.identifier=@"help"; entry.target=self;
     NSApp.mainMenu=menu;
     if (!self.tray) self.tray=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
-    NSImage *image=[NSImage imageNamed:@"dino"];
+    NSImage *image=Mascot(self.settings);
     self.tray.button.image=[image copy]; self.tray.button.image.size=NSMakeSize(19,19);
     self.tray.menu=trayMenu;
+    NSApp.applicationIconImage=[self.settings[@"theme"] isEqual:@"blood"] ? image : nil;
 }
 - (void)windowWillClose:(NSNotification *)note {
     if (note.object==self.preferences) {
@@ -199,11 +232,13 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     gradient.startPoint=CGPointMake(.15,0); gradient.endPoint=CGPointMake(.85,1);
     gradient.opacity=opacity; bg.layer=gradient; bg.wantsLayer=YES; Place(root,bg,0,0,w,h);
     NSView *bar=[NSView new]; bar.wantsLayer=YES; bar.layer.backgroundColor=[base colorWithAlphaComponent:glass?.65:1].CGColor;
+    bar.layer.shadowOpacity=.26; bar.layer.shadowRadius=2; bar.layer.shadowOffset=CGSizeMake(0,-2);
     Place(root,bar,0,h-52,w,52);
-    Place(bar,[NSImageView imageViewWithImage:[NSImage imageNamed:@"dino"]],82,12,28,28);
-    NSTextField *title=Label(@"Tiny Assets",16,YES); title.textColor=NSColor.whiteColor; Place(bar,title,118,14,176,22);
+    Place(bar,[NSImageView imageViewWithImage:Mascot(self.settings)],82,12,28,28);
+    NSTextField *title=Label(@"Tiny Assets",20,YES); title.font=[NSFont boldSystemFontOfSize:19]; title.textColor=NSColor.whiteColor; Place(bar,title,116,11,176,27);
     CGFloat x=w-16;
     for (NSArray *item in @[@[@"settings",@"gearshape",@"app.settings"],@[@"automation",@"folder", [self.settings[@"watchEnabled"] boolValue]?@"watch.active":@"watch.inactive"],@[@"files",@"plus",@"app.addImages"]]) {
+        if ([item[0] isEqual:@"automation"] && ![self.settings[@"watchEnabled"] boolValue]) continue;
         if (!jobs.count && [item[0] isEqual:@"files"]) continue;
         NSButton *b=Button([item[0] isEqual:@"automation"]?Tr(item[2]):@"",item[0],self);
         b.image=[NSImage imageWithSystemSymbolName:item[1] accessibilityDescription:Tr(item[2])];
@@ -219,18 +254,19 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     Place(root,card,16,bottom,w-32,h-bottom-68);
     CGFloat cw=card.bounds.size.width,ch=card.bounds.size.height;
     if (!jobs.count) {
-        NSImageView *arrow=[NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"arrow.down.to.line" accessibilityDescription:nil]];
-        arrow.symbolConfiguration=[NSImageSymbolConfiguration configurationWithPointSize:26 weight:NSFontWeightMedium];
-        arrow.contentTintColor=accent; arrow.wantsLayer=YES; arrow.layer.cornerRadius=28;
-        arrow.layer.backgroundColor=Token(@"tint").CGColor;
-        Place(card,arrow,cw/2-28,ch/2+22,56,56);
-        NSTextField *prompt=Label(Tr(@"drop.prompt"),24,YES); prompt.tag=701; prompt.alignment=NSTextAlignmentCenter;
-        Place(card,prompt,12,ch/2-24,cw-24,32);
-        NSButton *choose=Button([Tr(@"app.addImages") stringByAppendingString:@"    ⌘O"],@"files",self);
+        DropMark *arrow=[DropMark new];
+        arrow.ink=dark?Token(@"tint"):accent;
+        arrow.wantsLayer=YES; arrow.layer.cornerRadius=28;
+        arrow.layer.backgroundColor=(dark?Token(@"middle"):Token(@"tint")).CGColor;
+        Place(card,arrow,cw/2-28,ch/2+24,56,56);
+        NSTextField *prompt=Label(Tr(@"drop.prompt"),24,YES); prompt.font=[NSFont systemFontOfSize:24 weight:NSFontWeightHeavy]; if (dark) prompt.textColor=Hex(0xf2f0eb); prompt.tag=701; prompt.alignment=NSTextAlignmentCenter;
+        Place(card,prompt,12,ch/2-27,cw-24,32);
+        NSButton *choose=Button([Tr(@"app.addImages") stringByAppendingString:@"  ⌘O"],@"files",self);
         choose.bordered=NO; choose.wantsLayer=YES;
-        choose.layer.cornerRadius=18; choose.layer.backgroundColor=accent.CGColor;
-        choose.contentTintColor=NSColor.whiteColor; choose.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
-        Place(card,choose,cw/2-105,ch/2-80,210,36);
+        choose.layer.cornerRadius=18; choose.layer.backgroundColor=(dark?Token(@"primary"):accent).CGColor;
+        choose.contentTintColor=dark?Token(@"base"):NSColor.whiteColor; choose.font=[NSFont systemFontOfSize:16 weight:NSFontWeightSemibold];
+        CGFloat buttonWidth=MAX(154,ceil(choose.intrinsicContentSize.width)+20);
+        Place(card,choose,(cw-buttonWidth)/2,ch/2-80,buttonWidth,36);
         if ([self.settings[@"overwrite"] boolValue]) {
             NSTextField *warn=Label(Tr(@"settings.overwriteWarning"),13,YES); warn.textColor=NSColor.systemRedColor; warn.alignment=NSTextAlignmentCenter;
             Place(card,warn,10,ch/2+100,cw-20,26);

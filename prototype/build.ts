@@ -21,7 +21,7 @@ mkdirSync(mac + '/lib', { recursive: true });
 mkdirSync(resources, { recursive: true });
 const dylib = join(mac, 'lib', vips);
 copyFileSync(join(lib, vips), dylib);
-copyFileSync('../src/renderer/assets/dino.png', resources + '/dino.png');
+for (const file of ['dino.png', 'dino-blood.png']) copyFileSync(join('../src/renderer/assets', file), join(resources, file));
 copyFileSync('../scripts/resources/AppIcon.icns', resources + '/AppIcon.icns');
 copyFileSync('../node_modules/@img/sharp-libvips-darwin-arm64/README.md', resources + '/libvips-README.md');
 writeFileSync(resources + '/config.json', JSON.stringify({ translations, defaults: { ...DEFAULT_SETTINGS, theme:'classic' }, directory: DATA_DIRECTORY }));

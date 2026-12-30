@@ -207,7 +207,6 @@ void TASetCorner(NSDictionary *settings, NSDictionary *queue, NSDictionary *tran
         back.blendingMode = NSVisualEffectBlendingModeBehindWindow;
         [panel.contentView addSubview:back];
         target = [TACornerView new];
-        target.logo = [NSBundle.mainBundle imageForResource:@"dino"];
         target.accessibilityElement = YES;
         target.accessibilityRole = NSAccessibilityButtonRole;
         [target registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
@@ -218,6 +217,7 @@ void TASetCorner(NSDictionary *settings, NSDictionary *queue, NSDictionary *tran
     }
     target.anchor = mainWindow;
     target.settings = settings;
+    target.logo = Mascot(settings);
     target.translations = translations[settings[@"language"] ?: @"vi"] ?: translations;
     target.drop = drop;
     target.openMain = openMain;
