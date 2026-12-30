@@ -24,7 +24,7 @@ copyFileSync(join(lib, vips), dylib);
 for (const file of ['dino.png', 'dino-blood.png']) copyFileSync(join('../src/renderer/assets', file), join(resources, file));
 copyFileSync('../scripts/resources/AppIcon.icns', resources + '/AppIcon.icns');
 copyFileSync('../node_modules/@img/sharp-libvips-darwin-arm64/README.md', resources + '/libvips-README.md');
-writeFileSync(resources + '/config.json', JSON.stringify({ translations, defaults: { ...DEFAULT_SETTINGS, theme:'classic' }, directory: DATA_DIRECTORY }));
+writeFileSync(resources + '/config.json', JSON.stringify({ translations, defaults: { ...DEFAULT_SETTINGS, theme:'classic', cornerMode:'nearby' }, directory: DATA_DIRECTORY }));
 const version = JSON.parse(readFileSync('../package.json','utf8')).version;
 writeFileSync(contents + '/Info.plist', `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

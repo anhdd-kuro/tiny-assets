@@ -175,9 +175,13 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     NSMenuItem *entry=[help addItemWithTitle:Tr(@"help.title") action:@selector(action:) keyEquivalent:@""];
     entry.identifier=@"help"; entry.target=self;
     NSApp.mainMenu=menu;
-    if (!self.tray) self.tray=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+    if (!self.tray) self.tray=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSImage *image=Mascot(self.settings);
-    self.tray.button.image=[image copy]; self.tray.button.image.size=NSMakeSize(19,19);
+    // AppKit measures the image as soon as it is assigned to the status item.
+    NSImage *icon=[image copy];
+    icon.size=NSMakeSize(19,19);
+    self.tray.button.imagePosition=NSImageOnly;
+    self.tray.button.image=icon;
     self.tray.menu=trayMenu;
     NSApp.applicationIconImage=[self.settings[@"theme"] isEqual:@"blood"] ? image : nil;
 }

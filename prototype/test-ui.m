@@ -24,6 +24,8 @@ void TestUI(Tiny *app) {
     NSPanel *panel=nil;
     for (NSWindow *window in NSApp.windows)
         if ([window isKindOfClass:NSPanel.class] && window.level==NSFloatingWindowLevel) panel=(NSPanel *)window;
+    NSCAssert([app.settings[@"cornerMode"] isEqual:@"nearby"] && panel && !panel.visible && panel.ignoresMouseEvents,@"Idle corner panel visible");
+    app.settings[@"cornerMode"]=@"always"; [app render];
     NSCAssert(panel && !panel.keyWindow && NSWidth(panel.frame)==320,@"Notch panel failed");
     app.settings[@"dropCorner"]=@"bottomLeft"; [app render];
     NSCAssert(NSWidth(panel.frame)==112,@"Corner size failed");
@@ -53,6 +55,10 @@ void TestUI(Tiny *app) {
     NSCAssert(themes.numberOfItems==2,@"Missing theme");
     [themes selectItemAtIndex:1]; [app setting:themes];
     NSCAssert([app.settings[@"theme"] isEqual:@"blood"],@"Theme failed");
+    [app.tray.button.window.contentView layoutSubtreeIfNeeded];
+    CGFloat width=NSWidth(app.tray.button.frame);
+    printf("Menu bar button %.1f pt, bar %.1f pt\n",width,NSStatusBar.systemStatusBar.thickness);
+    NSCAssert(width>0 && width<=NSStatusBar.systemStatusBar.thickness+12,@"Menu bar item too wide");
     NSCAssert(Mascot(app.settings) && classic!=Mascot(app.settings),@"Blood mascot missing");
     app.pane=@"images"; [app settingsView];
     [app.preferences displayIfNeeded];

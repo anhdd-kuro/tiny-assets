@@ -11,6 +11,7 @@
 @property BOOL processing, attention, targeting, shown, island;
 @property NSUInteger revision;
 - (void)refresh;
+- (void)present:(BOOL)visible;
 @end
 
 @implementation TACornerView
@@ -37,6 +38,10 @@
         options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
     NSMutableArray *paths = [NSMutableArray array];
     for (NSURL *url in urls) if (url.isFileURL && url.path) [paths addObject:url.path];
+    if (self.monitor) {
+        self.idleChange = sender.draggingPasteboard.changeCount;
+        [self present:NO];
+    }
     if (!paths.count) return NO;
     self.drop(paths);
     return YES;
@@ -140,6 +145,14 @@
             [self present:NO];
             return;
         }
+        // Query file types only; do not read pasteboard contents until the actual drop.
+        if (![board canReadObjectForClasses:@[NSURL.class] options:@{
+            NSPasteboardURLReadingFileURLsOnlyKey:@YES,
+            NSPasteboardURLReadingContentsConformToTypesKey:@[@"public.png", @"public.jpeg", @"org.webmproject.webp", @"public.avif", @"public.folder"]
+        }]) {
+            [self present:NO];
+            return;
+        }
         for (NSScreen *candidate in NSScreen.screens) {
             if (NSPointInRect(point, candidate.frame)) { screen = candidate; break; }
         }
@@ -193,6 +206,8 @@ void TASetCorner(NSDictionary *settings, NSDictionary *queue, NSDictionary *tran
         panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,112,104)
             styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
             backing:NSBackingStoreBuffered defer:NO];
+        // The first idle refresh has no visibility transition, so start click-through.
+        panel.ignoresMouseEvents = YES;
         panel.level = NSFloatingWindowLevel;
         panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
         panel.hidesOnDeactivate = NO;
@@ -231,7 +246,7 @@ void TASetCorner(NSDictionary *settings, NSDictionary *queue, NSDictionary *tran
         if ([state isEqual:@"completed"]) target.completed++;
         if ([state isEqual:@"processing"]) target.processing = YES;
     }
-    if ([settings[@"cornerMode"] isEqual:@"nearby"]) {
+    if (![settings[@"cornerMode"] isEqual:@"always"]) {
         if (!target.monitor) {
             target.idleChange = [NSPasteboard pasteboardWithName:NSPasteboardNameDrag].changeCount;
             target.monitor = [NSTimer timerWithTimeInterval:.12 repeats:YES block:^(NSTimer *timer) { [target refresh]; }];
