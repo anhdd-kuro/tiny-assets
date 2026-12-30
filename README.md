@@ -1,6 +1,6 @@
 # Tiny Assets cho macOS
 
-Nén PNG, JPEG, WebP và AVIF trên máy bằng libvips. Bản 0.2.3 dùng Blood và AppKit, chạy độc lập với Electron và Node. Không cần tài khoản hoặc API key để nén. Upload S3 là tùy chọn.
+Nén PNG, JPEG, WebP và AVIF trên máy bằng libvips. Bản 0.2.4 dùng Blood và AppKit, chạy độc lập với Electron và Node. Không cần tài khoản hoặc API key để nén. Upload S3 là tùy chọn.
 
 ## Cài đặt và nâng cấp
 
@@ -18,7 +18,7 @@ brew install --cask anhdd-kuro/tap/tiny-assets
 
 ## Nén ảnh
 
-Thả ảnh hoặc thư mục vào cửa sổ chính, hoặc nhấn ⌘O. Mở Cài đặt bằng ⌘, rồi chọn **Ảnh**.
+Thả ảnh hoặc thư mục vào cửa sổ chính, hoặc nhấn ⌘O. Mở Cài đặt bằng ⌘, rồi chọn **Ảnh**. Cài đặt hiển thị ngay trong cửa sổ chính. Nhấn Escape hoặc ⌘W để quay lại.
 
 - **Tự động nén song song** bật mặc định. Khi đủ CPU và RAM, app nén tối đa hai ảnh cùng lúc. Ảnh từ 8 megapixel, file trên 16 MiB hoặc không đọc được kích thước sẽ chạy riêng. Ghi đè và upload S3 cũng chạy tuần tự. Tắt tùy chọn để luôn xử lý từng ảnh. Tạm dừng chờ các ảnh đang chạy hoàn tất.
 - **Ưu tiên chất lượng** dùng mức 95 và giữ màu PNG không qua giảm bảng màu. **Cân bằng** mặc định ở mức 80. **Ưu tiên giảm dung lượng** dùng mức 60 và nén kỹ hơn. **Ưu tiên tốc độ** dùng mức 80 với cấu hình mã hóa nhanh hơn, có thể tăng dung lượng hoặc giảm độ chi tiết.
@@ -31,7 +31,7 @@ Thả ảnh hoặc thư mục vào cửa sổ chính, hoặc nhấn ⌘O. Mở C
 
 - **Chung** cho chọn English, Tiếng Việt, 日本語, và Glass. Giao diện Blood nền đen, điểm nhấn đỏ áp dụng cho mọi cấu hình. Glass mặc định tắt.
 - **Tự động hóa** cho chọn thư mục theo dõi, vùng thả và thông báo. Watcher chờ file ổn định, bỏ qua file có sẵn, symlink và ảnh xuất. Vùng thả mặc định hiện khi kéo ảnh hoặc thư mục gần góc trên bên phải. Có thể đổi góc, chọn giữa phía trên dưới notch, luôn hiện hoặc tắt.
-- **Lịch sử** lưu tối đa 500 hoạt động. Log chẩn đoán thông báo nằm trong `diagnostics/notifications.json` của thư mục dữ liệu. macOS không xác nhận người dùng đã nhìn thấy banner.
+- **Lịch sử** mở 50 hoạt động gần nhất. Chọn **Tải thêm** để xem tiếp mỗi lần 50 mục, tối đa 500 hoạt động đã lưu. Log chẩn đoán thông báo nằm trong `diagnostics/notifications.json` của thư mục dữ liệu. macOS không xác nhận người dùng đã nhìn thấy banner.
 - Thanh menu macOS tự ẩn khi dùng Tiny Assets. Đưa con trỏ lên mép trên màn hình để hiện lại. Đóng cửa sổ vẫn giữ biểu tượng trên thanh menu và watcher. Nhấn ⌘Q để thoát.
 
 ## S3 tùy chọn

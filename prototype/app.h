@@ -20,7 +20,9 @@ NSButton *Button(NSString *title, NSString *action, id target);
 NSTextField *Label(NSString *text, CGFloat size, BOOL bold);
 NSDictionary *Preset(NSDictionary *settings);
 @interface Tiny : NSObject <NSApplicationDelegate,NSWindowDelegate,NSTextFieldDelegate>
-@property NSWindow *window, *preferences;
+@property NSWindow *window;
+@property NSView *preferences;
+@property NSUInteger historyLimit;
 @property NSStatusItem *tray;
 @property TAServices *services;
 @property NSMutableDictionary *settings, *presets, *secrets;
@@ -45,6 +47,8 @@ NSDictionary *Preset(NSDictionary *settings);
 - (void)menu;
 @end
 @interface Tiny (Settings)
+- (void)openSettings;
+- (void)closeSettings;
 - (void)visitPane:(NSString *)pane;
 - (void)settingsView;
 - (void)setting:(NSControl *)sender;

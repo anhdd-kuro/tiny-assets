@@ -37,7 +37,7 @@ static uint64_t parallelBudget(NSDictionary *options) {
 }
 
 @interface Tiny ()
-@property BOOL probing;
+@property BOOL probing, historyRefreshPending;
 @property NSUInteger peakJobs, pendingImports;
 @end
 
@@ -106,7 +106,17 @@ static uint64_t parallelBudget(NSDictionary *options) {
     if (!n || n>out.length) { _notice=Tr(@"error.historyInvalid"); return; }
     out.length=n;
     NSDictionary *next=JSON(out);
-    if (![next[@"history"] isEqual:_queue[@"history"]]) [self persist:next[@"history"] file:@"history.json"];
+    if (![next[@"history"] isEqual:_queue[@"history"]]) {
+        [self persist:next[@"history"] file:@"history.json"];
+        // Combine events from the same import instead of rebuilding the modal per file.
+        if (_preferences && [_pane isEqual:@"history"] && !_historyRefreshPending) {
+            _historyRefreshPending = YES;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.historyRefreshPending = NO;
+                if (self.preferences && [self.pane isEqual:@"history"]) [self settingsView];
+            });
+        }
+    }
     _queue=next;
 }
 - (void)enqueue:(NSArray *)paths watch:(BOOL)watch {
@@ -271,7 +281,8 @@ static uint64_t parallelBudget(NSDictionary *options) {
         return;
     }
     extern void TestUI(Tiny *);
-    TestUI(self);
+    @try { TestUI(self); }
+    @catch (NSException *error) { fprintf(stderr, "UI QA failed: %s\n", error.reason.UTF8String); exit(1); }
     exit(0);
 #endif
     if (_testing) {

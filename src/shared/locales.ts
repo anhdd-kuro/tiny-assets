@@ -184,6 +184,7 @@ const messages = {
   'settings.width': ['Width (px)', 'Rộng (px)', '幅（px）'],
   'settings.height': ['Height (px)', 'Cao (px)', '高さ（px）'],
   'history.heading': ['History', 'Lịch sử', '履歴'],
+  'history.loadMore': ['Load more', 'Tải thêm', 'さらに読み込む'],
   'history.empty': ['No activity yet', 'Chưa có hoạt động', '履歴はまだありません'],
   'history.count_one': ['{count} event', '{count} hoạt động', '{count}件'],
   'history.count': ['{count} events', '{count} hoạt động', '{count}件'],
