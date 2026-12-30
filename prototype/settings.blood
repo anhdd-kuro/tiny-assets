@@ -49,6 +49,7 @@ images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qu
 images|toggle|overwrite|settings.overwrite
 images|choice|format|settings.format|original:settings.originalFormat,png:PNG,jpeg:JPEG,webp:WebP,avif:AVIF
 images|folder|outputDirectory|settings.outputFolder
+images|toggle|autoParallel|settings.autoParallel
 images|presets|presets|preset.title
 images|number|quality|preset.quality
 images|toggle|resizeEnabled|settings.resize

@@ -39,6 +39,15 @@ void TestUI(Tiny *app) {
     Capture(app.window.contentView,NSMakeRect(0,612,760,68),@"classic-toolbar.png");
     Capture(app.window.contentView,NSMakeRect(180,170,400,275),@"classic-drop.png");
     Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"classic-settings.png");
+    NSSwitch *mode=Find(app.preferences.contentView,@"autoParallel");
+    NSCAssert(mode && mode.state==NSControlStateValueOn,@"Auto should default on");
+    mode.state=NSControlStateValueOff;
+    [app setting:mode];
+    Tiny *manual=[Tiny new];
+    NSCAssert([manual.settings[@"autoParallel"] isEqual:@NO],@"Serial selection did not persist");
+    mode=Find(app.preferences.contentView,@"autoParallel");
+    mode.state=NSControlStateValueOn;
+    [app setting:mode];
     NSImage *classic=Mascot(app.settings);
     NSCAssert(classic && app.tray.button.image,@"Classic mascot missing");
     for (NSString *language in @[@"vi",@"ja",@"en"]) {

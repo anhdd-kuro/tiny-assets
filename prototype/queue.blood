@@ -20,6 +20,8 @@ priv struct QueueJob {
     source: str
     name: str
     originalBytes: u64
+    // Zero means this job needs exclusive execution.
+    reservedBytes: u64 = 0
     state: str = "queued"
     result: Option<QueueResult> = .None
     error: Option<str> = .None
@@ -54,6 +56,8 @@ priv struct QueueEvent {
     name: str = ""
     originalBytes: u64 = 0
     historyAction: str = ""
+    reservedBytes: u64 = 0
+    budget: u64 = 0
     result: Option<QueueResult> = .None
     error: Option<str> = .None
 }
@@ -126,6 +130,14 @@ priv fn advance(mut job: QueueJob, mut history: Vec<Activity>, e: QueueEvent) {
     }
 }
 
+// The first job always runs. Only a second, independently safe job needs headroom.
+@export("ta_can_pair")
+pub fn allow_pair(first: u64, second: u64, budget: u64) -> bool { can_pair(first, second, budget) }
+
+priv fn can_pair(first: u64, second: u64, budget: u64) -> bool {
+    first > 0 && second > 0 && first < budget && second <= budget - first
+}
+
 priv fn transition(mut s: QueueState, e: QueueEvent) {
     match e.action {
         "pause" => { s.paused = true },
@@ -149,12 +161,17 @@ priv fn transition(mut s: QueueState, e: QueueEvent) {
         },
         "start" => {
             if s.paused { return }
+            let active = false
             for job in s.jobs {
-                if job.state == "processing" { return }
+                if job.state == "processing" {
+                    if active || !can_pair(job.reservedBytes, e.reservedBytes, e.budget) { return }
+                    active = true
+                }
             }
             for job in mut s.jobs {
                 if job.state == "queued" {
                     if !e.id.is_empty() && job.id != e.id { return }
+                    job.reservedBytes = e.reservedBytes
                     job.state = "processing"
                     job.phase = if job.result.is_some() { .Some("uploading") } else { .Some("compressing") }
                     return
@@ -162,6 +179,16 @@ priv fn transition(mut s: QueueState, e: QueueEvent) {
             }
         },
         _ => {
+            if e.action == "retry" {
+                for failed in s.jobs {
+                    if failed.id == e.id {
+                        for other in s.jobs {
+                            if other.source == failed.source && (other.state == "queued" || other.state == "processing") { return }
+                        }
+                        break
+                    }
+                }
+            }
             for job in mut s.jobs {
                 if job.id == e.id {
                     advance(mut job, mut s.history, e)
@@ -284,4 +311,35 @@ test "one input ends in one completion even when the output grows" {
     transition(mut s, QueueEvent {action:"start"})
     let summary = summarize(s)
     assert !summary.active && summary.completed == 1 && summary.saved == 0
+}
+
+test "auto uses two slots, preserves FIFO, and drains active jobs on pause" {
+    let s = QueueState {}
+    for name in ["a", "b", "c"] {
+        transition(mut s, QueueEvent {action:"enqueue", id:name.clone(), source:name.clone()})
+    }
+    transition(mut s, QueueEvent {action:"start", id:"a", reservedBytes:60})
+    transition(mut s, QueueEvent {action:"start", id:"c", reservedBytes:10, budget:100})
+    transition(mut s, QueueEvent {action:"start", id:"b", reservedBytes:41, budget:100})
+    assert s.jobs[1].state == "queued" && s.jobs[2].state == "queued"
+    transition(mut s, QueueEvent {action:"start", id:"b", reservedBytes:40, budget:100})
+    transition(mut s, QueueEvent {action:"start", id:"c", reservedBytes:10, budget:200})
+    assert s.jobs[0].state == "processing" && s.jobs[1].state == "processing" && s.jobs[2].state == "queued"
+    transition(mut s, QueueEvent {action:"pause"})
+    transition(mut s, QueueEvent {action:"fail", id:"b"})
+    transition(mut s, QueueEvent {action:"start", reservedBytes:10, budget:200})
+    assert s.jobs[2].state == "queued"
+    transition(mut s, QueueEvent {action:"resume"})
+    transition(mut s, QueueEvent {action:"start", reservedBytes:10, budget:200})
+    assert s.jobs[2].state == "processing"
+    transition(mut s, QueueEvent {action:"enqueue", id:"b2", source:"b"})
+    transition(mut s, QueueEvent {action:"retry", id:"b"})
+    assert s.jobs[1].state == "failed"
+}
+
+test "exclusive jobs and unknown estimates cannot pair even on large machines" {
+    assert !can_pair(0,10,100)
+    assert !can_pair(10,0,100)
+    assert !can_pair(std.u64.MAX,10,100)
+    assert !can_pair(10,std.u64.MAX,100)
 }

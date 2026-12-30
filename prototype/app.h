@@ -4,6 +4,7 @@
 
 extern const CGFloat TABodySize;
 NSArray *TAFiles(NSArray *paths);
+uint64_t TAJobMemory(NSString *path, NSDictionary *settings);
 NSDictionary *TACompress(NSString *path, NSDictionary *settings);
 void TASetCorner(NSDictionary *, NSDictionary *, NSDictionary *, NSWindow *, void (^)(NSArray *), void (^)(void));
 void TAStopCorner(void);

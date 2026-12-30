@@ -5,8 +5,9 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { fixtures } from './fixtures.ts';
 
-const binary = join(import.meta.dirname, 'bin/Tiny Assets.app/Contents/MacOS/tiny-assets');
+const binary = process.env.TINY_ASSETS_QA_BINARY || join(import.meta.dirname, 'bin/Tiny Assets.app/Contents/MacOS/tiny-assets');
 const dir = await mkdtemp(join(tmpdir(), 'blood-drop-'));
 function run(file: string, drop = false, expected = 0, args: string[] = []) {
   const result = spawnSync(binary, drop ? [] : [...args, file], {
@@ -79,6 +80,32 @@ try {
   const resized = await sharp(png).metadata();
   assert.deepEqual([resized.width, resized.height], [100, 50]);
   run(png, false, 2, ['--quality', '0']);
+  const batch = join(dir, 'batch');
+  const profile = join(dir, 'profile');
+  await mkdir(batch);
+  const seeds = join(dir, 'seeds');
+  await mkdir(seeds);
+  const [pngSeed] = await fixtures(seeds);
+  const sample = await readFile(pngSeed);
+  for (const name of ['first.png', 'second.png']) await writeFile(join(batch, name), sample);
+  const settings = (autoParallel: boolean) => writeFile(join(profile, 'settings.json'),
+    JSON.stringify({ autoParallel, notificationsEnabled: false, cornerEnabled: false }));
+  await settings(false);
+  assert.match(run(batch,true), /2 saved.*peak=1/);
+  const reference = await readFile(join(batch,'first-tinified.png'));
+  await settings(true);
+  const auto = run(batch,true);
+  assert.match(auto,/2 saved.*peak=[12]/);
+  if (process.env.TINY_ASSETS_EXPECT_PAIR === '1') assert.match(auto, /peak=2/);
+  assert((await readFile(join(batch,'first-tinified-1.png'))).equals(reference));
+  const large = join(dir, 'large');
+  await mkdir(large);
+  await sharp({create:{width:3840,height:2160,channels:3,background:'#539cb5'}})
+    .jpeg().toFile(join(large,'4k.jpg'));
+  await writeFile(join(large,'small.png'),source);
+  const serial = run(large,true);
+  assert.match(serial,/0 failed.*peak=1/);
+  console.log('Auto small files:',auto.trim(),'4K batch:',serial.trim());
   console.log('Passed drop, EXIF, Unicode, symlink, mismatch, corrupt, animated, skip, recursive collection, resize, conversion and overwrite checks.');
 } finally {
   await rm(dir, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 # Tiny Assets trên Blood
 
-Bản native cho macOS Apple Silicon chạy bằng Blood 0.0.27, AppKit và libvips. Bundle không cần Electron, WebView hay Node khi chạy. Đây là bản thử local, ký ad-hoc. Bản Electron vẫn dùng quy trình build cũ.
+Bản native cho macOS Apple Silicon chạy bằng Blood 0.0.27, AppKit và libvips. Bundle không cần Electron, WebView hay Node khi chạy. Bản phát hành dùng chữ ký ad-hoc. Bản Electron được giữ để đối chiếu.
 
 ## Chạy từ thư mục gốc
 
@@ -39,7 +39,7 @@ QA dùng profile và ảnh tạm. Test kéo thả gọi handler với pasteboard
 
 Blood xử lý cấu hình codec, kích thước ảnh, quy tắc ghi, queue, lịch sử, CLI, preset, form Settings, màu và vị trí vùng thả. Objective-C dựng cửa sổ và control AppKit, điều phối vòng đời app, file, watcher, Keychain, thông báo và S3 qua libcurl. C nối ABI libvips. TypeScript dùng khi build và test, tái sử dụng tên, bản dịch, cấu hình mặc định và tài nguyên của Tiny Assets.
 
-Chưa xác nhận giao diện khớp từng pixel với 0.1.9, các bản macOS cũ, upload AWS thật, lưu credentials trên Keychain hay hiển thị banner thực tế. Chưa thay thế quy trình phát hành Homebrew.
+Chưa xác nhận giao diện khớp từng pixel với 0.1.9, các bản macOS cũ, upload AWS thật, lưu credentials trên Keychain hay hiển thị banner thực tế.
 
 ### Benchmark GUI
 

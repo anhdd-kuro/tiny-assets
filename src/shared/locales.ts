@@ -3,6 +3,7 @@ import { APP_NAME } from './app';
 
 export const LOCALES = ['en', 'vi', 'ja'] as const;
 const messages = {
+  'settings.autoParallel': ['Auto parallel compression', 'Tự động nén song song', '自動並列圧縮'],
   'app.hide': [`Hide ${APP_NAME}`, `Ẩn ${APP_NAME}`, `${APP_NAME}を隠す`],
   'app.edit': ['Edit', 'Chỉnh sửa', '編集'],
   'Cut': ['Cut', 'Cắt', 'カット'],
