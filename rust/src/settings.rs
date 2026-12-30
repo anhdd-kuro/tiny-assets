@@ -14,6 +14,7 @@ pub(super) fn valid_method(method: &str) -> bool {
 #[serde(default, rename_all = "camelCase")]
 struct Preset {
     quality: u64,
+    speed_priority: bool,
     format: String,
     resize_enabled: bool,
     resize_mode: String,
@@ -27,6 +28,7 @@ impl Default for Preset {
     fn default() -> Self {
         Self {
             quality: 80,
+            speed_priority: false,
             format: "original".into(),
             resize_enabled: false,
             resize_mode: "dimensions".into(),
@@ -98,6 +100,12 @@ mod tests {
                 .unwrap();
         let p: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(p["quality"], 67);
+        assert_eq!(p["speedPriority"], false);
+        let fast = preset(br#"{"quality":80,"speedPriority":true}"#).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fast).unwrap()["speedPriority"],
+            true
+        );
         assert_eq!(p["resizePercent"], 50);
         for key in ["s3Enabled", "overwrite", "outputDirectory"] {
             assert!(p.get(key).is_none());

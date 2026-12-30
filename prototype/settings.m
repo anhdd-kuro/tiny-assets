@@ -257,6 +257,66 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
 
 @implementation Tiny (Settings)
 
+- (void)setupSettingsToolbar {
+    self.pastPanes = [NSMutableArray array];
+    self.futurePanes = [NSMutableArray array];
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"settings.navigation"];
+    toolbar.delegate = self;
+    toolbar.displayMode = NSToolbarDisplayModeIconOnly;
+    self.preferences.toolbarStyle = NSWindowToolbarStyleUnified;
+    self.preferences.titleVisibility = NSWindowTitleHidden;
+    self.preferences.toolbar = toolbar;
+}
+
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
+    return @[@"settings.sidebar",@"settings.heading",@"settings.back",@"settings.forward",NSToolbarFlexibleSpaceItemIdentifier];
+}
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
+    return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key willBeInsertedIntoToolbar:(BOOL)flag {
+    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
+    item.autovalidates = NO;
+    item.bordered = NO;
+    item.label = Tr(key);
+    if ([key isEqual:@"settings.heading"]) {
+        item.view = Label(item.label,14,YES);
+    } else {
+        NSString *symbol = [key isEqual:@"settings.sidebar"] ? @"sidebar.left" : [key isEqual:@"settings.back"] ? @"arrow.left" : @"arrow.right";
+        item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:item.label];
+        item.toolTip = item.label;
+        item.target = self;
+        item.action = @selector(navigateSettings:);
+    }
+    return item;
+}
+
+- (void)visitPane:(NSString *)pane {
+    if ([self.pane isEqual:pane]) return;
+    [self.preferences makeFirstResponder:nil];
+    [self.secrets removeAllObjects];
+    if (self.pane) [self.pastPanes addObject:self.pane];
+    [self.futurePanes removeAllObjects];
+    self.pane = pane;
+}
+
+- (void)navigateSettings:(NSToolbarItem *)item {
+    [self.preferences makeFirstResponder:nil];
+    if ([item.itemIdentifier isEqual:@"settings.sidebar"]) {
+        self.sidebarHidden = !self.sidebarHidden;
+    } else {
+        BOOL back = [item.itemIdentifier isEqual:@"settings.back"];
+        NSMutableArray *from = back ? self.pastPanes : self.futurePanes;
+        if (!from.count) return;
+        [(back ? self.futurePanes : self.pastPanes) addObject:self.pane];
+        [self.secrets removeAllObjects];
+        self.pane = from.lastObject;
+        [from removeLastObject];
+    }
+    [self settingsView];
+}
+
+
 - (void)settingsView {
     NSWindow *window = self.preferences;
     if (!window) return;
@@ -266,7 +326,18 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     NSView *old = window.contentView;
     NSScrollView *previous = [old.subviews.lastObject isKindOfClass:NSScrollView.class] ? (id)old.subviews.lastObject : nil;
     CGFloat offset = [old.identifier isEqual:self.pane] ? previous.contentView.bounds.origin.y : 0;
-    if ([old.identifier isEqual:self.pane] && [window.firstResponder isKindOfClass:NSTextView.class]) return;
+    BOOL editing = [old.identifier isEqual:self.pane] && [window.firstResponder isKindOfClass:NSTextView.class];
+    for (NSToolbarItem *item in window.toolbar.items) {
+        NSString *key = item.itemIdentifier;
+        if (![key hasPrefix:@"settings."]) continue;
+        item.label = Tr(key);
+        if ([key isEqual:@"settings.heading"]) {
+            [(NSTextField *)item.view setStringValue:item.label];
+            [(NSTextField *)item.view sizeToFit];
+        } else item.toolTip = item.label;
+        if ([key isEqual:@"settings.back"]) item.enabled = self.pastPanes.count > 0;
+        if ([key isEqual:@"settings.forward"]) item.enabled = self.futurePanes.count > 0;
+    }
     NSSize size = old.bounds.size;
     TAForm *root = [[TAForm alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)];
     root.identifier = self.pane;
@@ -278,8 +349,13 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     NSColor *ink = ComponentColor(@"ink");
     NSColor *hairline = ComponentColor(@"line");
     root.layer.backgroundColor = canvas.CGColor;
-    plate(root,NSMakeRect(0,0,177,size.height),0,surface);
-    plate(root,NSMakeRect(177,0,1,size.height),0,hairline);
+    CGFloat sidebarWidth = self.sidebarHidden ? 0 : 178;
+    if (!self.sidebarHidden) {
+        NSView *sidebar = plate(root,NSMakeRect(0,0,177,size.height),0,surface);
+        sidebar.identifier = @"settings.sidebar";
+        sidebar.autoresizingMask = NSViewHeightSizable;
+        plate(root,NSMakeRect(177,0,1,size.height),0,hairline).autoresizingMask = NSViewHeightSizable;
+    }
     uint8_t nav[1024];
     size_t length = ta_sidebar(nav,sizeof nav);
     if (length > sizeof nav) return;
@@ -291,6 +367,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         if (parts.count != 3) continue;
         BOOL selected = [self.pane isEqual:parts[0]];
         if (selected) pageTitle = Tr(parts[1]);
+        if (self.sidebarHidden) continue;
         TARowButton *button = rowButton(self,Tr(parts[1]),[@"pane." stringByAppendingString:parts[0]],
             parts[2],selected,ink,surface);
         button.accessibilitySelected = selected;
@@ -299,11 +376,11 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     }
     NSScrollView *scroll = [NSScrollView new];
     scroll.hasVerticalScroller = YES;
-    scroll.autohidesScrollers = !images;
-    if (images) scroll.scrollerStyle = NSScrollerStyleLegacy;
+    scroll.autohidesScrollers = YES;
+    scroll.scrollerStyle = NSScrollerStyleOverlay;
     scroll.drawsBackground = NO;
     scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    place(root,scroll,178,0,size.width-178,size.height);
+    place(root,scroll,sidebarWidth,0,size.width-sidebarWidth,size.height);
     CGFloat width = scroll.contentSize.width;
     TAForm *form = [[TAForm alloc] initWithFrame:NSMakeRect(0,0,width,0)];
     form.autoresizingMask = NSViewWidthSizable;
@@ -338,33 +415,37 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         NSColor *stroke = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast ? ink :
             ComponentColor(@"line");
         if ([kind isEqual:@"segments"]) {
-            NSView *group = plate(form,NSMakeRect(24,y,width-48,122),TACardRadius,surface);
+            NSArray *choices = [parts[4] componentsSeparatedByString:@","];
+            NSUInteger columns = width < 720 ? 2 : choices.count;
+            CGFloat rowsHeight = 48 * ((choices.count+columns-1)/columns);
+            NSView *group = plate(form,NSMakeRect(24,y,width-48,74+rowsHeight),TACardRadius,surface);
             group.layer.borderColor = stroke.CGColor;
             group.layer.borderWidth = 1;
             heading(form,title,y,ink);
-            NSView *track = plate(form,NSMakeRect(40,y+50,width-80,56),TACardRadius,canvas);
+            NSView *track = plate(form,NSMakeRect(40,y+50,width-80,rowsHeight+8),TACardRadius,canvas);
             track.layer.borderWidth = 1;
             track.layer.borderColor = stroke.CGColor;
-            NSArray *choices = [parts[4] componentsSeparatedByString:@","];
-            CGFloat cell = (width-88)/choices.count;
+            CGFloat cell = (width-88)/columns;
             for (NSUInteger i=0; i<choices.count; i++) {
                 NSArray *pair=[choices[i] componentsSeparatedByString:@":"];
-                NSButton *button=settingButton(self,Tr(pair[1]),@"quality");
-                button.tag=[pair[0] integerValue];
+                BOOL fast = [pair[0] isEqual:@"speed"];
+                CGFloat left = 44+cell*(i%columns), top = y+54+48*(i/columns);
+                NSButton *button=settingButton(self,Tr(pair[1]),[@"quality." stringByAppendingString:pair[0]]);
+                button.tag=fast ? 80 : [pair[0] integerValue];
                 button.bordered=NO;
-                BOOL active=button.tag==[value integerValue];
+                BOOL active=fast == [s[@"speedPriority"] boolValue] && button.tag==[value integerValue];
                 button.font=TAFont(TABodySize,active ? NSFontWeightSemibold : NSFontWeightMedium);
                 button.cell.wraps=YES;
                 if (active) {
-                    NSView *selection = plate(form,NSMakeRect(44+cell*i,y+54,cell,48),TAControlRadius,ComponentColor(@"selected"));
+                    NSView *selection = plate(form,NSMakeRect(left,top,cell,48),TAControlRadius,ComponentColor(@"selected"));
                     selection.layer.borderColor = [accent colorWithAlphaComponent:.5].CGColor;
                     selection.layer.borderWidth = 1;
                 }
                 button.contentTintColor=active ? ink : ComponentColor(@"muted");
                 button.accessibilityValue=active?@YES:@NO;
-                place(form,button,48+cell*i,y+54,cell-8,48);
+                place(form,button,left+4,top,cell-8,48);
             }
-            y+=138;
+            y+=90+rowsHeight;
             continue;
         }
         if (images && ([key isEqual:@"overwrite"] || [key isEqual:@"presets"] || [key isEqual:@"resizeEnabled"])) {
@@ -545,6 +626,17 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         }
     }
     form.frame = NSMakeRect(0,0,width,MAX(size.height,y+20));
+    // Preserve the native field editor, including any uncommitted text or IME selection.
+    if (editing && previous) {
+        NSView *live = previous.documentView;
+        NSArray<NSView *> *views = live.subviews;
+        NSArray<NSView *> *layout = form.subviews;
+        if (views.count >= layout.count) {
+            live.frame = form.frame;
+            for (NSUInteger i=0;i<layout.count;i++) views[i].frame = layout[i].frame;
+        }
+        return;
+    }
     scroll.documentView = form;
     window.contentView = root;
     [form scrollPoint:NSMakePoint(0,MIN(offset,form.bounds.size.height-size.height))];
@@ -584,14 +676,13 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         return;
     }
     if ([key hasPrefix:@"pane."]) {
-        [self.preferences makeFirstResponder:nil];
-        [self.secrets removeAllObjects];
-        self.pane = [key substringFromIndex:5];
+        [self visitPane:[key substringFromIndex:5]];
         [self settingsView];
         return;
     }
-    if ([key isEqual:@"quality"] && [sender isKindOfClass:NSButton.class]) {
-        self.settings[key]=@(sender.tag);
+    if ([key hasPrefix:@"quality."] && [sender isKindOfClass:NSButton.class]) {
+        self.settings[@"quality"]=@(sender.tag);
+        self.settings[@"speedPriority"]=@([key isEqual:@"quality.speed"]);
         self.selectedPreset=nil;
     } else if ([key isEqual:@"presets"]) {
         self.selectedPreset = [(NSPopUpButton *)sender selectedItem].representedObject;
@@ -675,6 +766,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             if (!Preset(copy)) { sender.stringValue = [self.settings[key] description]; NSBeep(); return; }
         }
         if (!value || [self.settings[key] isEqual:value]) return;
+        if ([key isEqual:@"quality"]) self.settings[@"speedPriority"]=@NO;
         self.settings[key] = value;
         if (Preset(self.settings)[key]) self.selectedPreset = nil;
         if ([sender isKindOfClass:NSTextField.class]) {

@@ -118,13 +118,42 @@ fn encode(input: &[u8], options: &[u8], info: &mut [u64; 8]) -> Option<*const u8
         _ => return None,
     };
     let g = geometry(&opts, info[3], info[4])?;
+    let fast = opts["speedPriority"].as_bool().unwrap_or(false);
     let suffix = match info[5] {
+        1 if fast => format!(".png[keep=none,palette,Q={q},compression=6,effort=3,filter=none]"),
+        1 if q == 95 => ".png[keep=none,compression=6]".to_owned(),
+        1 if q == 80 => format!(".png[keep=none,palette,Q={q},compression=7,effort=5,filter=none]"),
         1 => format!(".png[keep=none,palette,Q={q},compression=9,effort=7,filter=none]"),
-        2 => format!(
-            ".jpg[keep=none,Q={q},interlace,trellis-quant,quant-table=3,overshoot-deringing,optimize-scans,optimize-coding]"
-        ),
-        3 => format!(".webp[keep=none,Q={q},effort=6]"),
-        4 => format!(".avif[keep=none,Q={q},effort=4,subsample-mode=off]"),
+        2 if fast => format!(".jpg[keep=none,Q={q},optimize-coding]"),
+        2 if q == 95 => {
+            format!(".jpg[keep=none,Q={q},interlace,optimize-coding,subsample-mode=off]")
+        }
+        2 => {
+            let scans = if q == 80 { "" } else { "optimize-scans," };
+            format!(
+                ".jpg[keep=none,Q={q},interlace,trellis-quant,quant-table=3,overshoot-deringing,{scans}optimize-coding]"
+            )
+        }
+        3 => {
+            let effort = if fast {
+                1
+            } else if matches!(q, 80 | 95) {
+                4
+            } else {
+                6
+            };
+            format!(".webp[keep=none,Q={q},effort={effort}]")
+        }
+        4 => {
+            let effort = if fast {
+                2
+            } else if q == 80 {
+                3
+            } else {
+                4
+            };
+            format!(".avif[keep=none,Q={q},effort={effort},subsample-mode=off]")
+        }
         _ => return None,
     };
     info[7] = 3;

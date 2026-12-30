@@ -17,7 +17,35 @@ priv fn output_format(format: str, original: u64) -> u64 {
     }
 }
 
-priv fn encoder_options(format: u64, q: u64) -> str {
+priv fn encoder_options(format: u64, q: u64, fast: bool) -> str {
+    if fast {
+        return match format {
+            1 => ".png[keep=none,palette,Q=$q,compression=6,effort=3,filter=none]",
+            2 => ".jpg[keep=none,Q=$q,optimize-coding]",
+            3 => ".webp[keep=none,Q=$q,effort=1]",
+            4 => ".avif[keep=none,Q=$q,effort=2,subsample-mode=off]",
+            _ => "",
+        }
+    }
+    if q == 95 {
+        return match format {
+            1 => ".png[keep=none,compression=6]",
+            2 => ".jpg[keep=none,Q=$q,interlace,optimize-coding,subsample-mode=off]",
+            3 => ".webp[keep=none,Q=$q,effort=4]",
+            4 => ".avif[keep=none,Q=$q,effort=4,subsample-mode=off]",
+            _ => "",
+        }
+    }
+    if q == 80 {
+        return match format {
+            1 => ".png[keep=none,palette,Q=$q,compression=7,effort=5,filter=none]",
+            2 => ".jpg[keep=none,Q=$q,interlace,trellis-quant,quant-table=3,overshoot-deringing,optimize-coding]",
+            3 => ".webp[keep=none,Q=$q,effort=4]",
+            4 => ".avif[keep=none,Q=$q,effort=3,subsample-mode=off]",
+            _ => "",
+        }
+    }
+    // Keep the original high-effort settings for compact output and custom quality.
     match format {
         1 => ".png[keep=none,palette,Q=$q,compression=9,effort=7,filter=none]",
         2 => ".jpg[keep=none,Q=$q,interlace,trellis-quant,quant-table=3,overshoot-deringing,optimize-scans,optimize-coding]",
@@ -82,7 +110,7 @@ pub fn encode(input: [u8], options: [u8], mut info: [u64]) -> Option<std.ffi.Ptr
         if format == 0 { return .None }
         info[5] = format
         let .Some(size) = geometry(opts, info[3], info[4]) ?? .None else { return .None }
-        let suffix = encoder_options(format, q)
+        let suffix = encoder_options(format, q, opts.bool_or("speedPriority", false) ?? false)
         info[7] = 3
         Codec.render(image, std.bytes.of_str(suffix), size.ratio, size.crop, size.width, size.height, mut info)
     }

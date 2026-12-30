@@ -1,4 +1,4 @@
-images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qualityBalanced,60:settings.qualityStrong
+images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qualityBalanced,60:settings.qualityStrong,speed:settings.qualitySpeed
 images|toggle|overwrite|settings.overwrite
 images|choice|format|settings.format|original:settings.originalFormat,png:PNG,jpeg:JPEG,webp:WebP,avif:AVIF
 images|folder|outputDirectory|settings.outputFolder

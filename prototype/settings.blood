@@ -4,6 +4,7 @@ namespace prototype
 @derive(std.Json)
 priv struct Preset {
     quality: u64 = 80
+    speedPriority: bool = false
     format: str = "original"
     resizeEnabled: bool = false
     resizeMode: str = "dimensions"
@@ -37,7 +38,9 @@ pub fn preset(settings: [u8], mut out: [u8]) -> u64 {
 
 test "preset does not grant overwrite or inherit cloud access" {
     let p = std.json.decode<Preset>(r#"{"quality":67,"overwrite":true,"s3Enabled":true}"#)?
-    assert p.quality == 67
+    assert p.quality == 67 && !p.speedPriority
+    let fast = std.json.decode<Preset>(r#"{"quality":80,"speedPriority":true}"#)?
+    assert std.json.decode<Preset>(std.json.encode(fast))?.speedPriority
     assert !std.json.encode(p).contains("overwrite")
     assert !valid_preset(Preset { quality: 0 })
 }
@@ -45,7 +48,7 @@ test "preset does not grant overwrite or inherit cloud access" {
 // Native form schema: pane | control | key | label | options.
 priv fn form() -> str {
     """
-images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qualityBalanced,60:settings.qualityStrong
+images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qualityBalanced,60:settings.qualityStrong,speed:settings.qualitySpeed
 images|toggle|overwrite|settings.overwrite
 images|choice|format|settings.format|original:settings.originalFormat,png:PNG,jpeg:JPEG,webp:WebP,avif:AVIF
 images|folder|outputDirectory|settings.outputFolder
