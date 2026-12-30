@@ -194,6 +194,12 @@ static id Value(id value) { return value == NSNull.null ? nil : value; }
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){ [app render]; }];
     [NSDistributedNotificationCenter.defaultCenter addObserverForName:@"AppleInterfaceThemeChangedNotification" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){ [app render]; [app settingsView]; }];
 #ifdef TA_UI_TEST
+    if (env[@"TA_BENCH_DIR"]) {
+        extern void BenchGUI(Tiny *);
+        [self show];
+        BenchGUI(self);
+        return;
+    }
     extern void TestUI(Tiny *);
     TestUI(self);
     exit(0);

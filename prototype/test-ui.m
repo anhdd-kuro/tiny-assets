@@ -57,6 +57,7 @@ void TestUI(Tiny *app) {
     NSCAssert([app.settings[@"theme"] isEqual:@"blood"],@"Theme failed");
     [app.tray.button.window.contentView layoutSubtreeIfNeeded];
     CGFloat width=NSWidth(app.tray.button.frame);
+    NSCAssert(NSEqualSizes(app.tray.button.image.size,NSMakeSize(15,15)),@"Unexpected menu icon size");
     printf("Menu bar button %.1f pt, bar %.1f pt\n",width,NSStatusBar.systemStatusBar.thickness);
     NSCAssert(width>0 && width<=NSStatusBar.systemStatusBar.thickness+12,@"Menu bar item too wide");
     NSCAssert(Mascot(app.settings) && classic!=Mascot(app.settings),@"Blood mascot missing");
@@ -91,4 +92,35 @@ void TestUI(Tiny *app) {
     Capture(app.window.contentView,NSMakeRect(180,170,400,275),@"drop.png");
     Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"presets.png");
     puts("Native Settings, theme, preset and restart passed");
+}
+
+// Exercise the normal visible window and queue. Only linked into the QA bundle.
+void BenchGUI(Tiny *app) {
+    NSString *dir=NSProcessInfo.processInfo.environment[@"TA_BENCH_DIR"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [app.window displayIfNeeded];
+        NSCAssert(app.window.visible,@"No GUI");
+        puts("TA_READY"); fflush(stdout);
+    });
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        char line[32];
+        while (fgets(line,sizeof line,stdin)) {
+            if (!strcmp(line,"quit\n")) break;
+            if (strcmp(line,"go\n")) continue;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [app enqueue:@[[dir stringByAppendingPathComponent:@"input"]] watch:NO];
+                [NSTimer scheduledTimerWithTimeInterval:.016 repeats:YES block:^(NSTimer *timer) {
+                    if ([app.queue[@"jobs"] count]!=4 || app.running) return;
+                    for (NSDictionary *job in app.queue[@"jobs"]) {
+                        if ([job[@"state"] isEqual:@"failed"]) exit(2);
+                        if (![job[@"state"] isEqual:@"completed"]) return;
+                    }
+                    [timer invalidate];
+                    [app.window displayIfNeeded];
+                    puts("TA_DONE"); fflush(stdout);
+                }];
+            });
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
+    });
 }

@@ -179,7 +179,7 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     NSImage *image=Mascot(self.settings);
     // AppKit measures the image as soon as it is assigned to the status item.
     NSImage *icon=[image copy];
-    icon.size=NSMakeSize(19,19);
+    icon.size=NSMakeSize(15,15);
     self.tray.button.imagePosition=NSImageOnly;
     self.tray.button.image=icon;
     self.tray.menu=trayMenu;
