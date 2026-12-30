@@ -128,6 +128,79 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 @end
 
 @implementation Tiny (Views)
+// Let AppKit align the window controls and both headers on the same centerline.
+- (void)installHeader:(NSWindow *)window {
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:window == self.window ? @"main" : @"preferences"];
+    toolbar.delegate = self;
+    toolbar.displayMode = NSToolbarDisplayModeIconOnly;
+    window.toolbarStyle = NSWindowToolbarStyleUnified;
+    window.titleVisibility = NSWindowTitleHidden;
+    window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    window.titlebarAppearsTransparent = YES;
+    window.backgroundColor = ComponentColor(@"canvas");
+    window.toolbar = toolbar;
+}
+
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
+    if ([toolbar.identifier isEqual:@"preferences"]) return @[@"heading",NSToolbarFlexibleSpaceItemIdentifier];
+    return @[@"heading",NSToolbarFlexibleSpaceItemIdentifier,@"actions"];
+}
+
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
+    return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key willBeInsertedIntoToolbar:(BOOL)flag {
+    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
+    item.bordered = NO;
+    item.autovalidates = NO;
+    NSStackView *stack = [NSStackView new];
+    stack.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    stack.alignment = NSLayoutAttributeCenterY;
+    stack.spacing = 8;
+    stack.detachesHiddenViews = NO;
+    if ([key isEqual:@"heading"]) {
+        NSImageView *logo = [NSImageView imageViewWithImage:Mascot(self.settings)];
+        [logo.widthAnchor constraintEqualToConstant:22].active = YES;
+        [logo.heightAnchor constraintEqualToConstant:22].active = YES;
+        [stack addArrangedSubview:logo];
+        [stack addArrangedSubview:Label([toolbar.identifier isEqual:@"main"] ? @"Tiny Assets" : Tr(@"settings.heading"),15,YES)];
+    } else {
+        for (NSArray *spec in @[@[@"files",@"plus"],@[@"automation",@"folder"],@[@"settings",@"gearshape"]]) {
+            NSButton *button = MainButton(@"",spec[0],self);
+            button.image = [NSImage imageWithSystemSymbolName:spec[1] accessibilityDescription:nil];
+            button.imagePosition = NSImageOnly;
+            [button.widthAnchor constraintGreaterThanOrEqualToConstant:32].active = YES;
+            [button.heightAnchor constraintEqualToConstant:32].active = YES;
+            [stack addArrangedSubview:button];
+        }
+    }
+    item.view = stack;
+    return item;
+}
+
+- (void)updateHeader:(NSWindow *)window {
+    for (NSToolbarItem *item in window.toolbar.items) {
+        NSStackView *stack = (NSStackView *)item.view;
+        if ([item.itemIdentifier isEqual:@"heading"]) {
+            NSTextField *title = (NSTextField *)stack.arrangedSubviews.lastObject;
+            if (![title.stringValue isEqual:window.title]) title.stringValue = window.title;
+        } else if ([item.itemIdentifier isEqual:@"actions"]) {
+            NSArray *labels = @[@"app.addImages",@"watch.active",@"app.settings"];
+            for (NSUInteger i=0;i<labels.count;i++) {
+                NSButton *button = (NSButton *)stack.arrangedSubviews[i];
+                button.toolTip = button.accessibilityLabel = Tr(labels[i]);
+                if (i==0) button.hidden = ![self.queue[@"jobs"] count];
+                if (i==1) {
+                    button.hidden = ![self.settings[@"watchEnabled"] boolValue];
+                    button.title = button.toolTip;
+                    button.imagePosition = NSImageLeft;
+                }
+            }
+        }
+    }
+}
+
 - (void)choose:(NSString *)kind {
     NSOpenPanel *panel=NSOpenPanel.openPanel;
     BOOL images=[kind isEqual:@"files"];
@@ -161,7 +234,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
                 styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
                 backing:NSBackingStoreBuffered defer:NO];
             self.preferences.releasedWhenClosed=NO;
-            [self setupSettingsToolbar];
+            [self installHeader:self.preferences];
             self.preferences.delegate=self;
             [self.preferences center];
         }
@@ -224,6 +297,19 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
     self.tray.button.image=icon;
     self.tray.menu=trayMenu;
 }
+// AppKit applies presentationOptions only while Tiny Assets is active.
+- (void)windowDidBecomeMain:(NSNotification *)note {
+    NSApp.presentationOptions |= NSApplicationPresentationAutoHideMenuBar;
+}
+
+- (void)windowDidResignMain:(NSNotification *)note {
+    // Allow a handoff between Settings and the queue without flashing the menu bar.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.window.mainWindow && !self.preferences.mainWindow)
+            NSApp.presentationOptions &= ~NSApplicationPresentationAutoHideMenuBar;
+    });
+}
+
 - (void)windowWillClose:(NSNotification *)note {
     if (note.object==self.preferences) {
         [self.preferences makeFirstResponder:nil];
@@ -244,8 +330,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
         self.window.releasedWhenClosed=NO;
         self.window.minSize=NSMakeSize(680,560);
         self.window.title=@"Tiny Assets";
-        self.window.titleVisibility=NSWindowTitleHidden;
-        self.window.titlebarAppearsTransparent=YES;
+        [self installHeader:self.window];
         self.window.movableByWindowBackground=YES;
         self.window.opaque=NO; self.window.backgroundColor=NSColor.clearColor;
         self.window.contentView=[[DropView alloc] initWithFrame:self.window.contentView.bounds];
@@ -273,24 +358,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
     bg.wantsLayer=YES;
     bg.layer.backgroundColor=[base colorWithAlphaComponent:opacity].CGColor;
     Place(root,bg,0,0,w,h);
-    NSView *bar=[NSView new];
-    bar.wantsLayer=YES; bar.layer.backgroundColor=[base colorWithAlphaComponent:glass?.65:1].CGColor;
-    Place(root,bar,0,h-56,w,56);
-    Place(bar,[NSImageView imageViewWithImage:Mascot(self.settings)],84,16,24,24);
-    NSTextField *title=Label(@"Tiny Assets",16,YES);
-    title.textColor=NSColor.whiteColor;
-    Place(bar,title,114,17,176,22);
-    CGFloat x=w-16;
-    for (NSArray *item in @[@[@"settings",@"gearshape",@"app.settings"],@[@"automation",@"folder", [self.settings[@"watchEnabled"] boolValue]?@"watch.active":@"watch.inactive"],@[@"files",@"plus",@"app.addImages"]]) {
-        if ([item[0] isEqual:@"automation"] && ![self.settings[@"watchEnabled"] boolValue]) continue;
-        if (!jobs.count && [item[0] isEqual:@"files"]) continue;
-        NSButton *b=MainButton([item[0] isEqual:@"automation"]?Tr(item[2]):@"",item[0],self);
-        b.image=[NSImage imageWithSystemSymbolName:item[1] accessibilityDescription:Tr(item[2])];
-        b.imagePosition=b.title.length?NSImageLeft:NSImageOnly;
-        b.contentTintColor=NSColor.whiteColor; b.toolTip=Tr(item[2]); [b sizeToFit];
-        CGFloat width=MAX(32,b.frame.size.width+14);
-        x-=width; Place(bar,b,x,11,width,34); x-=8;
-    }
+    [self updateHeader:self.window];
     CGFloat bottom=jobs.count?68:16;
     NSView *card=[NSView new]; card.wantsLayer=YES; card.layer.cornerRadius=TADropRadius;
     card.layer.backgroundColor=[surface colorWithAlphaComponent:glass?.88:1].CGColor;

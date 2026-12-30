@@ -26,8 +26,7 @@ NSDictionary *Preset(NSDictionary *settings);
 @property NSMutableDictionary *settings, *presets, *secrets;
 @property NSDictionary *queue, *diagnostics;
 @property NSString *pane, *expandedHistoryID, *notice, *directory, *selectedPreset;
-@property BOOL running, testing, sidebarHidden;
-@property NSMutableArray<NSString *> *pastPanes, *futurePanes;
+@property BOOL running, testing;
 @property NSInteger completed, failed, saved;
 @property long long savings;
 - (void)enqueue:(NSArray *)paths watch:(BOOL)watch;
@@ -38,14 +37,14 @@ NSDictionary *Preset(NSDictionary *settings);
 - (void)watch:(BOOL)on;
 - (void)persist:(id)value file:(NSString *)name;
 @end
-@interface Tiny (Views)
+@interface Tiny (Views) <NSToolbarDelegate>
+- (void)updateHeader:(NSWindow *)window;
 - (void)action:(id)sender;
 - (void)choose:(NSString *)kind;
 - (void)render;
 - (void)menu;
 @end
-@interface Tiny (Settings) <NSToolbarDelegate>
-- (void)setupSettingsToolbar;
+@interface Tiny (Settings)
 - (void)visitPane:(NSString *)pane;
 - (void)settingsView;
 - (void)setting:(NSControl *)sender;
