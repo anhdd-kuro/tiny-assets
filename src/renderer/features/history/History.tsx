@@ -1,3 +1,4 @@
+import { leading, spacing, typography } from '../../lib/tokens.stylex';
 import { useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import type { HistoryEntry, Language } from '../../../shared/contracts';
@@ -64,20 +65,20 @@ export function History({ entries, language, run, t }: Props) {
 }
 
 const styles = stylex.create({
-  section: { display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', height: '100%', minHeight: 240 },
-  toolbar: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', minHeight: 28, flexShrink: 0 },
-  count: { color: theme.secondary, fontSize: 'var(--text-caption)', lineHeight: 1.5, fontVariantNumeric: 'tabular-nums' },
+  section: { display: 'flex', flexDirection: 'column', gap: spacing.md, height: '100%', minHeight: 240 },
+  toolbar: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 28, flexShrink: 0 },
+  count: { color: theme.secondary, fontSize: typography.caption, lineHeight: leading.normal, fontVariantNumeric: 'tabular-nums' },
   list: { overflowY: 'auto', minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0, listStyle: 'none', padding: 0, margin: 0, backgroundColor: theme.surface, borderWidth: 1, borderStyle: 'solid', borderColor: theme.separator, borderRadius: 12 },
-  row: { display: 'grid', gridTemplateColumns: '112px minmax(0,1fr)', gap: 'var(--space-3)', paddingBlock: 'var(--space-3)', paddingInline: 'var(--space-3)', borderBottomWidth: { default: 1, ':last-child': 0 }, borderBottomStyle: 'solid', borderBottomColor: theme.separator },
-  time: { display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', color: theme.secondary, fontSize: 'var(--text-caption)', lineHeight: 1.5, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
-  content: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' },
+  row: { display: 'grid', gridTemplateColumns: '112px minmax(0,1fr)', gap: spacing.md, paddingBlock: spacing.md, paddingInline: spacing.md, borderBottomWidth: { default: 1, ':last-child': 0 }, borderBottomStyle: 'solid', borderBottomColor: theme.separator },
+  time: { display: 'flex', flexDirection: 'column', gap: spacing.xs, color: theme.secondary, fontSize: typography.caption, lineHeight: leading.normal, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
+  content: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: spacing.xs },
   details: { minWidth: 0 },
-  file: { fontSize: 'var(--text-ui)', lineHeight: 1.5, fontWeight: 500, overflowWrap: 'anywhere', cursor: 'default', borderRadius: 4 },
-  path: { marginBlock: 'var(--space-2)', fontSize: 'var(--text-caption)', lineHeight: 1.5, color: theme.secondary, overflowWrap: 'anywhere', userSelect: 'text' },
-  result: { display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 'var(--space-3)', rowGap: 'var(--space-1)' },
-  action: { color: theme.secondary, fontSize: 'var(--text-caption)', lineHeight: 1.5 },
-  sizes: { color: theme.secondary, fontSize: 'var(--text-caption)', lineHeight: 1.5, fontVariantNumeric: 'tabular-nums' },
-  error: { margin: 0, color: theme.secondary, fontSize: 'var(--text-caption)', lineHeight: 1.5, overflowWrap: 'anywhere', userSelect: 'text' },
+  file: { fontSize: typography.ui, lineHeight: leading.normal, fontWeight: 500, overflowWrap: 'anywhere', cursor: 'default', borderRadius: 4 },
+  path: { marginBlock: spacing.sm, fontSize: typography.caption, lineHeight: leading.normal, color: theme.secondary, overflowWrap: 'anywhere', userSelect: 'text' },
+  result: { display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs },
+  action: { color: theme.secondary, fontSize: typography.caption, lineHeight: leading.normal },
+  sizes: { color: theme.secondary, fontSize: typography.caption, lineHeight: leading.normal, fontVariantNumeric: 'tabular-nums' },
+  error: { margin: 0, color: theme.secondary, fontSize: typography.caption, lineHeight: leading.normal, overflowWrap: 'anywhere', userSelect: 'text' },
   failed: { color: theme.danger },
-  empty: { display: 'grid', placeItems: 'center', minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0, fontSize: 'var(--text-ui)', lineHeight: 1.5, color: theme.secondary },
+  empty: { display: 'grid', placeItems: 'center', minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0, fontSize: typography.ui, lineHeight: leading.normal, color: theme.secondary },
 });

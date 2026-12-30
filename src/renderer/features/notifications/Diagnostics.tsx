@@ -1,3 +1,4 @@
+import { leading, spacing, typography } from '../../lib/tokens.stylex';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import type { Language } from '../../../shared/contracts';
@@ -92,20 +93,20 @@ export function Diagnostics({ language, run, t }: Props) {
 }
 
 const styles = stylex.create({
-  details: { borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: theme.separator, paddingTop: 'var(--space-3)' },
-  summary: { fontSize: 'var(--text-ui)', lineHeight: 1.5, cursor: 'default', borderRadius: 4 },
-  summaryContent: { display: 'inline-flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--space-3)', width: 'calc(100% - var(--space-3))', verticalAlign: 'middle' },
-  status: { color: theme.secondary, fontSize: 'var(--text-caption)', lineHeight: 1.5 },
-  body: { display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', paddingTop: 'var(--space-3)' },
-  fields: { margin: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
-  field: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 'var(--space-3)', alignItems: 'baseline', fontSize: 'var(--text-caption)', lineHeight: 1.5 },
+  details: { borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: theme.separator, paddingTop: spacing.md },
+  summary: { fontSize: typography.ui, lineHeight: leading.normal, cursor: 'default', borderRadius: 4 },
+  summaryContent: { display: 'inline-flex', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, width: `calc(100% - ${spacing.md})`, verticalAlign: 'middle' },
+  status: { color: theme.secondary, fontSize: typography.caption, lineHeight: leading.normal },
+  body: { display: 'flex', flexDirection: 'column', gap: spacing.md, paddingTop: spacing.md },
+  fields: { margin: 0, display: 'flex', flexDirection: 'column', gap: spacing.sm },
+  field: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: spacing.md, alignItems: 'baseline', fontSize: typography.caption, lineHeight: leading.normal },
   value: { margin: 0, textAlign: 'right', color: theme.secondary, overflowWrap: 'anywhere', userSelect: 'text' },
-  note: { margin: 0, color: theme.secondary, fontSize: 'var(--text-caption)', lineHeight: 1.5 },
-  warning: { margin: 0, color: theme.danger, fontSize: 'var(--text-caption)', lineHeight: 1.5 },
-  actions: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 'var(--space-2)' },
+  note: { margin: 0, color: theme.secondary, fontSize: typography.caption, lineHeight: leading.normal },
+  warning: { margin: 0, color: theme.danger, fontSize: typography.caption, lineHeight: leading.normal },
+  actions: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm },
   events: { minWidth: 0 },
-  eventList: { listStyle: 'none', padding: 0, marginTop: 'var(--space-2)', marginBottom: 0, maxHeight: 240, overflowY: 'auto' },
-  event: { display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', paddingBlock: 'var(--space-2)', borderBottomWidth: { default: 1, ':last-child': 0 }, borderBottomStyle: 'solid', borderBottomColor: theme.separator, fontSize: 'var(--text-caption)', lineHeight: 1.5 },
+  eventList: { listStyle: 'none', padding: 0, marginTop: spacing.sm, marginBottom: 0, maxHeight: 240, overflowY: 'auto' },
+  event: { display: 'flex', flexDirection: 'column', gap: spacing.xs, paddingBlock: spacing.sm, borderBottomWidth: { default: 1, ':last-child': 0 }, borderBottomStyle: 'solid', borderBottomColor: theme.separator, fontSize: typography.caption, lineHeight: leading.normal },
   eventTime: { color: theme.secondary, fontVariantNumeric: 'tabular-nums' },
   detail: { margin: 0, color: theme.secondary, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' },
 });

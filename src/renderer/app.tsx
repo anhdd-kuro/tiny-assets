@@ -1,3 +1,4 @@
+import { leading, palette, radius, shadows, spacing, typography } from './lib/tokens.stylex';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as stylex from '@stylexjs/stylex';
@@ -22,7 +23,7 @@ function App() {
   const populated = !!state?.jobs.length;
   const glass = state?.settings.glassEnabled ?? false;
   const paint = backgroundPaint(state?.settings);
-  return <div {...stylex.props(styles.app, backgroundStyles.paint(paint.image, paint.color))}>
+  return <div {...stylex.props(controls.base, styles.app, backgroundStyles.paint(paint.image, paint.color))}>
     <header {...stylex.props(styles.titlebar, originalTheme, glass && styles.glassChrome(`rgba(18,43,35,${paint.chromeAlpha})`))} data-window-drag>
       <div {...stylex.props(styles.brand)}>
         <img src={dino} alt={t('app.mascot')} {...stylex.props(styles.mascot)} draggable={false} />
@@ -45,18 +46,18 @@ function App() {
 }
 
 const styles = stylex.create({
-  app: { height: '100%', display: 'flex', flexDirection: 'column', color: theme.text, fontSize: 'var(--text-ui)', lineHeight: 1.5 },
-  titlebar: { boxShadow: 'var(--shadow-nav)', height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-3)', paddingLeft: 82, paddingRight: 'var(--space-3)', color: theme.text, backgroundColor: theme.toolbar, borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: 'rgba(255,255,255,.1)' },
-  glassChrome: (color: string) => ({ boxShadow: 'inset 0 1px rgba(255,255,255,.12)', backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': 'var(--color-house)', '@media (prefers-contrast: more)': 'var(--color-house)' }, backdropFilter: { default: 'blur(24px)', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' } }),
-  brand: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 },
+  app: { height: '100%', display: 'flex', flexDirection: 'column', color: theme.text, fontSize: typography.ui, lineHeight: leading.normal },
+  titlebar: { boxShadow: shadows.nav, height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: spacing.md, paddingLeft: 82, paddingRight: spacing.md, color: theme.text, backgroundColor: theme.toolbar, borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: 'rgba(255,255,255,.1)' },
+  glassChrome: (color: string) => ({ boxShadow: 'inset 0 1px rgba(255,255,255,.12)', backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': palette.house, '@media (prefers-contrast: more)': palette.house }, backdropFilter: { default: 'blur(24px)', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' } }),
+  brand: { display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 },
   mascot: { width: 28, height: 28, objectFit: 'contain' },
-  heading: { fontSize: 'var(--text-title)', letterSpacing: '-.16px', fontWeight: 600, lineHeight: 1.2, margin: 0, whiteSpace: 'nowrap' },
-  titleActions: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
-  workspace: { overflowY: 'auto', flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, margin: 'var(--space-3)', padding: 'var(--space-3)', borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent', borderRadius: 'var(--radius-card)', color: theme.text, backgroundColor: theme.surface, boxShadow: 'var(--shadow-card)', scrollbarGutter: 'stable' },
+  heading: { fontSize: typography.title, letterSpacing: '-.16px', fontWeight: 600, lineHeight: leading.compact, margin: 0, whiteSpace: 'nowrap' },
+  titleActions: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: spacing.sm },
+  workspace: { overflowY: 'auto', flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, margin: spacing.md, padding: spacing.md, borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent', borderRadius: radius.card, color: theme.text, backgroundColor: theme.surface, boxShadow: shadows.card, scrollbarGutter: 'stable' },
   glassWorkspace: (alpha: number) => ({ backgroundColor: { default: `light-dark(rgba(242,240,235,${alpha}),rgba(20,41,35,${alpha}))`, '@media (prefers-reduced-transparency: reduce)': theme.canvas, '@media (prefers-contrast: more)': theme.canvas } }),
   empty: { display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', scrollbarGutter: 'auto', backgroundColor: theme.canvas },
   targeted: { outlineStyle: 'dashed', outlineWidth: 2, outlineOffset: -8, outlineColor: theme.accent },
-  notice: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-3)', backgroundColor: theme.dangerBackground, color: theme.danger, fontSize: 'var(--text-ui)', lineHeight: 1.5, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: theme.separator },
+  notice: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingBlock: spacing.sm, paddingInline: spacing.md, backgroundColor: theme.dangerBackground, color: theme.danger, fontSize: typography.ui, lineHeight: leading.normal, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: theme.separator },
 });
 
 createRoot(document.getElementById('root')!).render(<App />);

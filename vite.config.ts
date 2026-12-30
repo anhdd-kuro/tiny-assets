@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import stylex from '@stylexjs/unplugin';
 
@@ -14,7 +13,6 @@ export default defineConfig(({ mode }) => ({
       runtimeInjection: false,
       dev: mode === 'development',
     }),
-    tailwindcss(),
     react(),
   ],
   build: {
