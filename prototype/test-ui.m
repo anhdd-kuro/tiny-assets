@@ -33,7 +33,7 @@ static void TestSettingsResize(Tiny *app) {
     editor.string=@"73";
     editor.selectedRange=NSMakeRange(1,1);
     for (int pass=0;pass<2;pass++) {
-        if (!pass) [window setContentSize:NSMakeSize(950,850)];
+        if (!pass) [window setContentSize:NSMakeSize(760,680)];
         else [window setFrame:original display:YES];
         [window displayIfNeeded];
         NSView *root=app.preferences;
@@ -71,14 +71,30 @@ static void TestSettingsNavigation(Tiny *app) {
     app.settings[@"watchEnabled"] = @YES;
     [app updateHeader:app.window];
     CaptureToolbar(app.window,@"active-toolbar.png");
-    NSView *actions = app.window.toolbar.items.lastObject.view;
+    NSView *actions = Find(window.contentView,@"windowActions");
     NSButton *add = Find(actions,@"files"), *folder = Find(actions,@"automation");
     NSCAssert(add && folder && !add.hidden && !folder.hidden && Find(actions,@"settings"),@"Missing queue actions");
     app.queue = queue;
     app.settings[@"watchEnabled"] = watch;
     [app updateHeader:app.window];
     NSCAssert(add.hidden && folder.hidden,@"Stale queue actions");
-    [app action:Button(@"",@"settings",app)];
+    [window displayIfNeeded];
+    NSCAssert(!window.toolbar && window.titleVisibility==NSWindowTitleHidden && window.titlebarAppearsTransparent,
+              @"Unexpected native title or toolbar");
+    for (NSNumber *kind in @[@(NSWindowCloseButton),@(NSWindowMiniaturizeButton),@(NSWindowZoomButton)]) {
+        NSButton *control=[window standardWindowButton:kind.unsignedIntegerValue];
+        NSCAssert(control && !control.hiddenOrHasHiddenAncestor && !NSIsEmptyRect(control.visibleRect),
+                  @"Missing window control %@",kind);
+    }
+    NSCAssert(!(NSApp.presentationOptions & (NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideMenuBar)),
+              @"Main window changed menu bar visibility");
+    NSButton *settings=Find(actions,@"settings");
+    NSView *frame=window.contentView.superview;
+    NSPoint center=NSMakePoint(NSMidX(settings.bounds),NSMidY(settings.bounds));
+    NSView *hit=[frame hitTest:[settings convertPoint:center toView:frame.superview]];
+    NSCAssert(settings && settings.enabled && (hit==settings || [hit isDescendantOf:settings]),
+              @"Window frame intercepted the Settings button");
+    [settings performClick:nil];
     NSCAssert(app.preferences.window==window,@"Reopened Settings escaped the main window");
     for (NSString *key in @[@"quality.speed",@"quality.80"]) {
         NSNumber *speed=@([key isEqual:@"quality.speed"]);
@@ -201,6 +217,11 @@ void TestUI(Tiny *app) {
     [app.window displayIfNeeded]; [app.preferences displayIfNeeded];
     NSCAssert(app.preferences.window==app.window && [app.preferences isDescendantOf:app.window.contentView],
               @"Settings must be an in-window modal");
+    NSRect visible = app.window.screen.visibleFrame;
+    NSRect frame = app.window.frame;
+    NSCAssert(fabs(NSWidth(frame)-MIN(1140,NSWidth(visible))) < 1 &&
+              fabs(NSHeight(frame)-MIN(1020,NSHeight(visible))) < 1,@"Unexpected launch frame %@",NSStringFromRect(frame));
+    printf("Initial window %.0f x %.0f pt\n",NSWidth(frame),NSHeight(frame));
     TestSettingsResize(app);
     TestSettingsNavigation(app);
     NSScrollView *scroll=app.preferences.subviews.lastObject;
@@ -271,7 +292,7 @@ void TestUI(Tiny *app) {
     NSCAssert(!app.preferences && app.window.visible,@"⌘W should dismiss only the modal");
     [app.window displayIfNeeded];
     CaptureToolbar(app.window,@"toolbar.png");
-    Capture(app.window.contentView,NSMakeRect(180,170,400,275),@"drop.png");
+    Capture(app.window.contentView,NSMakeRect(NSMidX(app.window.contentView.bounds)-200,NSMidY(app.window.contentView.bounds)-155,400,275),@"drop.png");
     puts("Native Settings, theme, preset and restart passed");
 }
 
