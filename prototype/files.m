@@ -36,11 +36,11 @@ NSArray *TAFiles(NSArray *paths) {
 }
 
 // Snapshot a regular file without following a substituted final symlink.
-static NSData *snapshot(NSString *path, struct stat *st) {
+static NSData *snapshot(NSString *path, struct stat *st, off_t limit) {
     int fd = open(path.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd == -1) return nil;
     NSMutableData *data = nil;
-    if (!fstat(fd, st) && S_ISREG(st->st_mode) && st->st_size > 0 && st->st_size <= 500000000) {
+    if (!fstat(fd, st) && S_ISREG(st->st_mode) && st->st_size > 0 && st->st_size <= limit) {
         data = [NSMutableData dataWithLength:st->st_size];
         for (size_t offset = 0; offset < data.length;) {
             ssize_t count = read(fd, (uint8_t *)data.mutableBytes + offset, data.length - offset);
@@ -53,9 +53,29 @@ static NSData *snapshot(NSString *path, struct stat *st) {
     return data;
 }
 
+extern const uint8_t *ta_open_image(const uint8_t *, size_t, uint64_t *, size_t);
+extern void ta_close_image(const uint8_t *);
+
+// Only probe small regular files. The lazy libvips image borrows the input until close.
+// This estimates headroom for a second job, not a hard limit on codec allocations.
+uint64_t TAJobMemory(NSString *path, NSDictionary *settings) {
+    if ([settings[@"overwrite"] boolValue] || [settings[@"s3Enabled"] boolValue]) return UINT64_MAX;
+    const uint64_t mib = 1024 * 1024;
+    struct stat st = {0};
+    __attribute__((objc_precise_lifetime)) NSData *bytes = snapshot(path, &st, 16 * mib);
+    if (!bytes) return UINT64_MAX;
+    uint64_t info[8] = {0};
+    const uint8_t *image = ta_open_image(bytes.bytes, bytes.length, info, 8);
+    if (!image) return UINT64_MAX;
+    ta_close_image(image);
+    uint64_t pixels = info[3] * info[4];
+    if (!pixels || pixels >= 8000000) return UINT64_MAX;
+    return 128 * mib + 64 * pixels + 2 * bytes.length;
+}
+
 static BOOL unchanged(NSString *path, const struct stat *before, NSData *original) {
     struct stat now = {0};
-    NSData *current = snapshot(path, &now);
+    NSData *current = snapshot(path, &now, before->st_size);
     return current && before->st_dev == now.st_dev && before->st_ino == now.st_ino &&
         before->st_mtimespec.tv_sec == now.st_mtimespec.tv_sec &&
         before->st_mtimespec.tv_nsec == now.st_mtimespec.tv_nsec && [current isEqualToData:original];
@@ -67,7 +87,7 @@ NSDictionary *TACompress(NSString *path, NSDictionary *settings) {
     unsigned ext = extensionCode(path);
     if (!ext) return failure(@"error.inputFormat");
     struct stat before = {0};
-    NSData *input = snapshot(path, &before);
+    NSData *input = snapshot(path, &before, 500000000);
     if (!input) return failure(S_ISREG(before.st_mode) ? @"error.fileSize" : @"error.regularFile");
     NSData *options = [NSJSONSerialization dataWithJSONObject:settings options:0 error:nil];
     if (!options) return failure(@"error.invalidSettings");

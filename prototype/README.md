@@ -1,6 +1,6 @@
 # Tiny Assets trên Blood
 
-Bản native cho macOS Apple Silicon chạy bằng Blood 0.0.27, AppKit và libvips. Bundle không cần Electron, WebView hay Node khi chạy. Đây là bản thử local, ký ad-hoc. Bản Electron vẫn dùng quy trình build cũ.
+Bản native cho macOS Apple Silicon chạy bằng Blood 0.0.27, AppKit và libvips. Bundle không cần Electron, WebView hay Node khi chạy. Bản phát hành dùng chữ ký ad-hoc. Bản Electron được giữ để đối chiếu.
 
 ## Chạy từ thư mục gốc
 
@@ -39,7 +39,7 @@ QA dùng profile và ảnh tạm. Test kéo thả gọi handler với pasteboard
 
 Blood xử lý cấu hình codec, kích thước ảnh, quy tắc ghi, queue, lịch sử, CLI, preset, form Settings, màu và vị trí vùng thả. Objective-C dựng cửa sổ và control AppKit, điều phối vòng đời app, file, watcher, Keychain, thông báo và S3 qua libcurl. C nối ABI libvips. TypeScript dùng khi build và test, tái sử dụng tên, bản dịch, cấu hình mặc định và tài nguyên của Tiny Assets.
 
-Chưa xác nhận giao diện khớp từng pixel với 0.1.9, các bản macOS cũ, upload AWS thật, lưu credentials trên Keychain hay hiển thị banner thực tế. Chưa thay thế quy trình phát hành Homebrew.
+Chưa xác nhận giao diện khớp từng pixel với 0.1.9, các bản macOS cũ, upload AWS thật, lưu credentials trên Keychain hay hiển thị banner thực tế.
 
 ### Benchmark GUI
 
@@ -50,6 +50,6 @@ node --import tsx prototype/benchmark-gui.ts
 node --import tsx prototype/qa-ui.ts
 ```
 
-Lệnh cuối kiểm tra UI rồi dọn app QA. Benchmark mở từng cửa sổ thật với profile tạm, theme xanh, vùng thả nearby, tắt watcher, thông báo và S3. Mỗi bản chạy ba lượt, đảo thứ tự ở lượt hai. So sánh từng byte của bốn file đầu ra. Dùng trung vị cho từng chỉ số.
+Lệnh cuối kiểm tra UI rồi dọn app QA. Benchmark mở từng cửa sổ thật với profile tạm, giao diện Blood, vùng thả nearby, tắt watcher, thông báo và S3. Mỗi bản chạy ba lượt, đảo thứ tự ở lượt hai. So sánh từng byte của bốn file đầu ra. Dùng trung vị cho từng chỉ số.
 
 Thời gian mở tính từ lúc tạo tiến trình đến khi cửa sổ hiện và UI báo sẵn sàng. AppKit gọi displayIfNeeded, Electron chờ hai frame sau khi có state. Thời gian nén tính từ lúc gửi lệnh đến khi queue cập nhật giao diện. Đo tổng RSS cả cây tiến trình bằng ps, lấy năm mẫu khi chờ và lấy mẫu khoảng 100 ms một lần khi nén. RSS có thể tính trùng vùng nhớ dùng chung và bỏ sót đỉnh ngắn.

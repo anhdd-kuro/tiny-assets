@@ -21,12 +21,28 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Install verified Blood 0.0.27 for Apple Silicon
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/anomalyco/blood/v0.0.27/tools/install/install.sh -o install-blood.sh
+          echo '29e42b571c5a519500dd65a94a285d20ade25f9a953f78c935f139309b526251  install-blood.sh' | shasum -a 256 -c -
+          archive=blood-0.0.27-macos-arm64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.27/$archive" -o "$archive"
+          echo "cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a  $archive" > SHA256SUMS.txt
+          sh install-blood.sh --version 0.0.27 --archive "$PWD/$archive" --checksums "$PWD/SHA256SUMS.txt"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Core tests
         run: pnpm test
+      - name: Blood checks and tests
+        run: pnpm test:blood
       - name: Build and sign local app
         run: pnpm build
+      - name: Native compression and UI tests
+        run: |
+          pnpm qa:blood
+          pnpm qa:ui
       - name: Archive app
         run: ditto -c -k --sequesterRsrc --keepParent "dist/Tiny Assets.app" "dist/tiny-assets-macOS.zip"
       - name: Upload macOS app

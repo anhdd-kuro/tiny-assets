@@ -36,6 +36,8 @@ struct Job {
     name: String,
     original_bytes: u64,
     #[serde(default)]
+    reserved_bytes: u64,
+    #[serde(default)]
     state: Status,
     result: Option<Output>,
     error: Option<String>,
@@ -90,6 +92,10 @@ struct Event {
     original_bytes: u64,
     #[serde(default)]
     history_action: String,
+    #[serde(default)]
+    reserved_bytes: u64,
+    #[serde(default)]
+    budget: u64,
     result: Option<Output>,
     error: Option<String>,
 }
@@ -185,6 +191,12 @@ fn advance(job: &mut Job, history: &mut Vec<Activity>, mut event: Event) {
     }
 }
 
+// Zero reserves the queue exclusively. Check headroom without adding estimates.
+#[unsafe(no_mangle)]
+pub extern "C" fn ta_can_pair(first: u64, second: u64, budget: u64) -> bool {
+    first > 0 && second > 0 && first < budget && second <= budget - first
+}
+
 impl Queue {
     fn apply(&mut self, event: Event) {
         match event.action.as_str() {
@@ -221,6 +233,7 @@ impl Queue {
                     source: event.source,
                     name: event.name,
                     original_bytes: event.original_bytes,
+                    reserved_bytes: 0,
                     state: Status::Queued,
                     result: None,
                     error: None,
@@ -228,7 +241,17 @@ impl Queue {
                 });
             }
             "start" => {
-                if self.paused || self.jobs.iter().any(|job| job.state == Status::Processing) {
+                if self.paused {
+                    return;
+                }
+                let mut active = self
+                    .jobs
+                    .iter()
+                    .filter(|job| job.state == Status::Processing);
+                if active.next().is_some_and(|first| {
+                    !ta_can_pair(first.reserved_bytes, event.reserved_bytes, event.budget)
+                }) || active.next().is_some()
+                {
                     return;
                 }
                 let Some(job) = self.jobs.iter_mut().find(|job| job.state == Status::Queued) else {
@@ -237,6 +260,7 @@ impl Queue {
                 if !event.id.is_empty() && job.id != event.id {
                     return;
                 }
+                job.reserved_bytes = event.reserved_bytes;
                 job.state = Status::Processing;
                 job.phase = Some(
                     if job.result.is_some() {
@@ -248,8 +272,16 @@ impl Queue {
                 );
             }
             _ => {
-                if let Some(job) = self.jobs.iter_mut().find(|job| job.id == event.id) {
-                    advance(job, &mut self.history, event);
+                if let Some(index) = self.jobs.iter().position(|job| job.id == event.id) {
+                    if event.action == "retry"
+                        && self
+                            .jobs
+                            .iter()
+                            .any(|job| job.busy() && job.source == self.jobs[index].source)
+                    {
+                        return;
+                    }
+                    advance(&mut self.jobs[index], &mut self.history, event);
                 }
             }
         }
@@ -351,6 +383,42 @@ mod tests {
         );
         send(&mut s, json!({"action":"clear"}));
         assert_eq!(s["jobs"][0]["id"], "c");
+    }
+
+    #[test]
+    fn auto_limits_concurrency_preserves_fifo_and_drains_on_pause() {
+        let mut s = json!({});
+        for id in ["a", "b", "c"] {
+            send(&mut s, json!({"action":"enqueue","id":id,"source":id}));
+        }
+        let start = |id: &str, bytes: u64| json!({"action":"start","id":id,"reservedBytes":bytes,"budget":100});
+        send(&mut s, start("a", 60));
+        send(&mut s, start("c", 10));
+        send(&mut s, start("b", 41));
+        assert_eq!(s["jobs"][1]["state"], "queued");
+        assert_eq!(s["jobs"][2]["state"], "queued");
+        send(&mut s, start("b", 40));
+        send(&mut s, start("c", 10));
+        assert_eq!(s["jobs"][0]["state"], "processing");
+        assert_eq!(s["jobs"][1]["state"], "processing");
+        assert_eq!(s["jobs"][2]["state"], "queued");
+        send(&mut s, json!({"action":"pause"}));
+        send(&mut s, json!({"action":"fail","id":"b"}));
+        send(&mut s, start("c", 10));
+        assert_eq!(s["jobs"][2]["state"], "queued");
+        send(&mut s, json!({"action":"resume"}));
+        send(&mut s, start("c", 10));
+        assert_eq!(s["jobs"][2]["state"], "processing");
+        send(&mut s, json!({"action":"enqueue","id":"b2","source":"b"}));
+        send(&mut s, json!({"action":"retry","id":"b"}));
+        assert_eq!(s["jobs"][1]["state"], "failed");
+    }
+
+    #[test]
+    fn exclusive_and_oversized_jobs_cannot_pair() {
+        for (first, second) in [(0, 10), (10, 0), (u64::MAX, 10), (10, u64::MAX)] {
+            assert!(!ta_can_pair(first, second, u64::MAX));
+        }
     }
 
     #[test]

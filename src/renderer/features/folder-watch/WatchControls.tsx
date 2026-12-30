@@ -1,3 +1,4 @@
+import { leading, radius, spacing, typography } from '../../lib/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 import type { AppState } from '../../../shared/contracts';
 import type { ActionRunner } from '../application/useAppState';
@@ -20,7 +21,7 @@ export function WatchControls({ state, run, t }: Props) {
   </section>;
 }
 const styles = stylex.create({
-  status: { backgroundColor: { default: 'transparent', ':hover': theme.controlHover, ':active': theme.controlPressed }, borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent', borderRadius: 'var(--radius-pill)', paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-3)', fontSize: 'var(--text-ui)', lineHeight: 1.2, fontWeight: 500, color: theme.secondary, maxWidth: 270, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' },
-  pathGroup: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
-  note: { fontSize: 'var(--text-caption)', color: theme.secondary, lineHeight: 1.5, margin: 0 },
+  status: { backgroundColor: { default: 'transparent', ':hover': theme.controlHover, ':active': theme.controlPressed }, borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent', borderRadius: radius.pill, paddingBlock: spacing.sm, paddingInline: spacing.md, fontSize: typography.ui, lineHeight: leading.compact, fontWeight: 500, color: theme.secondary, maxWidth: 270, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' },
+  pathGroup: { display: 'flex', flexDirection: 'column', gap: spacing.sm },
+  note: { fontSize: typography.caption, color: theme.secondary, lineHeight: leading.normal, margin: 0 },
 });

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { packager } from '@electron/packager';
-import sharp from 'sharp';
+import { buildIcon } from './packaging/icon.ts';
 import { buildSources } from './build.ts';
 import { APP_ID, APP_NAME } from '../src/shared/app';
 import { pruneDevelopmentFiles } from './packaging/prune.ts';
@@ -18,44 +18,13 @@ function run(command: string, args: string[], env = process.env): void {
   if (result.status !== 0) throw new Error(`${command} thất bại (${result.signal ?? result.status}).`);
 }
 
-async function buildIcon(): Promise<string> {
-  const source = path.join(root, 'src/renderer/assets/dino.png');
-  if (!await fs.access(source).then(() => true, () => false)) throw new Error(`Thiếu artwork dino.png cho ${APP_NAME}.`);
-  // Keep the menu bar and in-app mascot transparent. Only the Dock gets a tile.
-  const tile = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
-    <linearGradient id="brand" x1="0" y1="1" x2="1" y2="0">
-      <stop stop-color="#1e3932"/><stop offset=".48" stop-color="#2b5148"/><stop offset="1" stop-color="#006241"/>
-    </linearGradient>
-    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#brand)"/>
-  </svg>`);
-  const head = await sharp(source).resize(828, 828).png().toBuffer();
-  const artwork = await sharp(tile).composite([{ input: head, gravity: 'center' }]).png().toBuffer();
-  const representations = [
-    ['icp4', 16], ['ic11', 32], ['icp5', 32], ['ic12', 64], ['ic07', 128],
-    ['ic13', 256], ['ic08', 256], ['ic14', 512], ['ic09', 512], ['ic10', 1024],
-  ] as const;
-  const chunks = await Promise.all(representations.map(async ([type, size]) => {
-    const png = await sharp(artwork).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).ensureAlpha().png().toBuffer();
-    const header = Buffer.alloc(8);
-    header.write(type, 0, 4, 'ascii');
-    header.writeUInt32BE(png.length + 8, 4);
-    return Buffer.concat([header, png]);
-  }));
-  const header = Buffer.alloc(8);
-  header.write('icns', 0, 4, 'ascii');
-  header.writeUInt32BE(8 + chunks.reduce((total, chunk) => total + chunk.length, 0), 4);
-  const destination = path.join(root, 'scripts/resources/AppIcon.icns');
-  await fs.writeFile(destination, Buffer.concat([header, ...chunks]));
-  return destination;
-}
-
 async function main(): Promise<void> {
   if (process.platform !== 'darwin') throw new Error('Build app macOS trên máy macOS.');
   const architecture = process.arch;
   if (architecture !== 'arm64' && architecture !== 'x64') throw new Error(`Kiến trúc không được hỗ trợ: ${architecture}.`);
   await buildSources();
   const output = path.join(root, 'dist');
-  const icon = await buildIcon();
+  const icon = await buildIcon(path.join(root, 'scripts/resources/AppIcon.icns'));
   const electronMetadata = JSON.parse(await fs.readFile(path.join(root, 'node_modules/electron/package.json'), 'utf8')) as { version: string };
   const paths = await packager({
     dir: root,
@@ -74,7 +43,7 @@ async function main(): Promise<void> {
     extendInfo: { CFBundleDevelopmentRegion: 'en', CFBundleLocalizations: ['en', 'en-GB', 'ja', 'vi'] },
     icon,
     ignore: [
-      /^\/(?:\.git|\.github|\.build|\.codex|\.agents|\.aws|\.pnpm-store|dist|src|test|tests|research_notes|reports|scripts|tmp|temp|output)(?:\/|$)/,
+      /^\/(?:\.git|\.github|\.build|\.codex|\.agents|\.aws|\.pnpm-store|dist|prototype|rust|src|test|tests|research_notes|reports|scripts|tmp|temp|output)(?:\/|$)/,
       /^\/(?:AGENTS\.md|README\.md|\.DS_Store|.*\.log|tsconfig\.json|(?:vite|eslint)\.config\.ts|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.node-version|\.nvmrc|\.npmrc)$/,
       /\.(?:test|spec)\.[cm]?[jt]sx?$/,
     ],

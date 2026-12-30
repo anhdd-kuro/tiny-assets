@@ -1,4 +1,5 @@
 #import "app.h"
+#import <mach/mach.h>
 extern int vips_init(const char *);
 extern void vips_cache_set_max(int);
 static NSDictionary *config;
@@ -19,6 +20,27 @@ NSDictionary *Preset(NSDictionary *settings) {
 }
 static id Value(id value) { return value == NSNull.null ? nil : value; }
 
+// Leave room for the rest of the system. A failed sample disables parallelism.
+static uint64_t parallelBudget(NSDictionary *options) {
+    NSProcessInfo *system=NSProcessInfo.processInfo;
+    if (![options[@"autoParallel"] boolValue] || [options[@"overwrite"] boolValue] ||
+        [options[@"s3Enabled"] boolValue] || system.activeProcessorCount<4 ||
+        system.thermalState>=NSProcessInfoThermalStateSerious) return 0;
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t count=HOST_VM_INFO64_COUNT;
+    mach_port_t host=mach_host_self();
+    kern_return_t statusCode=host_statistics64(host,HOST_VM_INFO64,(host_info64_t)&vm,&count);
+    mach_port_deallocate(mach_task_self(),host);
+    if (statusCode!=KERN_SUCCESS) return 0;
+    uint64_t available=((uint64_t)vm.free_count+vm.inactive_count)*vm_page_size;
+    return MIN(system.physicalMemory/8,available/2);
+}
+
+@interface Tiny ()
+@property BOOL probing;
+@property NSUInteger peakJobs, pendingImports;
+@end
+
 @implementation Tiny
 - (instancetype)init {
     if (!(self = [super init])) return nil;
@@ -37,6 +59,9 @@ static id Value(id value) { return value == NSNull.null ? nil : value; }
                      (CFGetTypeID((__bridge CFTypeRef)base)==CFGetTypeID((__bridge CFTypeRef)v))) _settings[k]=v;
         }
     }
+    // Migrate legacy Classic profiles without changing compression or privacy settings.
+    _settings[@"theme"]=@"blood";
+    _settings[@"backgroundStyle"]=@"solid";
     if ([_settings[@"glassOpacity"] integerValue]<20 || [_settings[@"glassOpacity"] integerValue]>100) _settings[@"glassOpacity"]=@70;
     if (![@[@"topCenter",@"topRight",@"topLeft",@"bottomRight",@"bottomLeft"] containsObject:_settings[@"dropCorner"]]) _settings[@"dropCorner"]=@"topRight";
     if (!Preset(_settings)) [_settings addEntriesFromDictionary:Preset(config[@"defaults"])];
@@ -85,9 +110,11 @@ static id Value(id value) { return value == NSNull.null ? nil : value; }
     _queue=next;
 }
 - (void)enqueue:(NSArray *)paths watch:(BOOL)watch {
+    _pendingImports++;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSArray *files=TAFiles(paths);
         dispatch_async(dispatch_get_main_queue(), ^{
+            self.pendingImports--;
             self.notice=files.count ? nil : Tr(@"error.noImages");
             for (NSString *file in files) {
                 NSDictionary *attrs=[NSFileManager.defaultManager attributesOfItemAtPath:file error:nil];
@@ -107,40 +134,82 @@ static id Value(id value) { return value == NSNull.null ? nil : value; }
         if (![result[@"skipped"] boolValue]) _saved++;
         [self dispatch:@"complete" values:@{@"id":identifier,@"result":result}];
     }
-    _running=NO;
-    // Never re-run a job if its completion event was rejected.
+    // A sibling may still be processing. Only inspect the job that just finished.
     for (NSDictionary *job in _queue[@"jobs"]) {
-        if ([job[@"state"] isEqual:@"processing"]) {
+        if ([job[@"id"] isEqual:identifier] && [job[@"state"] isEqual:@"processing"]) {
             if (_testing) exit(2);
             [self dispatch:@"fail" values:@{@"id":identifier, @"error":@"error.operationFailed"}];
-            [self render]; return;
+            break;
         }
     }
     [self pump];
 }
-- (void)pump {
-    if (_running) { [self render]; return; }
-    for (NSDictionary *job in _queue[@"jobs"]) if ([job[@"state"] isEqual:@"processing"]) return;
-    [self dispatch:@"start" values:@{}];
+- (void)launch:(NSDictionary *)job options:(NSDictionary *)options {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSDictionary *result=Value(job[@"result"]) ?: TACompress(job[@"source"],options);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (result[@"outputPath"]) [self.services command:@"ignore" args:@{@"path":result[@"outputPath"],@"outputFingerprint":result[@"outputFingerprint"]}];
+            if (!result[@"error"] && [options[@"s3Enabled"] boolValue]) {
+                [self dispatch:@"upload" values:@{@"id":job[@"id"],@"result":result}];
+                [self render];
+                [self.services command:@"upload" args:@{@"id":job[@"id"],@"result":result,@"settings":options}];
+            } else [self finish:job[@"id"] result:result];
+        });
+    });
+}
+- (NSDictionary *)nextQueued {
+    for (NSDictionary *job in _queue[@"jobs"]) if ([job[@"state"] isEqual:@"queued"]) return job;
+    return nil;
+}
+- (void)claim:(NSDictionary *)job options:(NSDictionary *)options estimate:(uint64_t)bytes {
+    _probing=NO;
+    NSString *identifier=job[@"id"];
+    // Files may have been removed, retried, or paused while probing the header.
+    if ([_queue[@"paused"] boolValue] || ![options isEqual:_settings] ||
+        ![[self nextQueued][@"id"] isEqual:identifier]) { [self pump]; return; }
+    [self dispatch:@"start" values:@{@"id":identifier,@"reservedBytes":@(bytes==UINT64_MAX?0:bytes),
+        @"budget":@(parallelBudget(options))}];
+    for (NSDictionary *claimed in _queue[@"jobs"]) {
+        if ([claimed[@"id"] isEqual:identifier] && [claimed[@"state"] isEqual:@"processing"]) {
+            [self launch:claimed options:options];
+            [self pump];
+            return;
+        }
+    }
+    // The second job did not fit. Completion of the first will wake the queue.
     [self render];
+}
+- (void)pump {
+    NSUInteger active=0;
+    BOOL exclusive=NO;
     for (NSDictionary *job in _queue[@"jobs"]) if ([job[@"state"] isEqual:@"processing"]) {
-        _running=YES;
+        active++;
+        if (![job[@"reservedBytes"] unsignedLongLongValue]) exclusive=YES;
+    }
+    _peakJobs=MAX(_peakJobs,active);
+    _running=active>0 || _probing || (![_queue[@"paused"] boolValue] && [self nextQueued]!=nil);
+    [self render];
+    if (_probing || [_queue[@"paused"] boolValue] || active>=2 || exclusive) return;
+    NSDictionary *next=[self nextQueued];
+    if (next) {
         NSDictionary *options=[_settings copy];
+        if (!parallelBudget(options) || Value(next[@"result"])) {
+            if (!active) [self claim:next options:options estimate:0];
+            return;
+        }
+        // At most one pending probe keeps admission FIFO without blocking AppKit.
+        _probing=YES;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-            NSDictionary *result=Value(job[@"result"]) ?: TACompress(job[@"source"],options);
+            uint64_t bytes=TAJobMemory(next[@"source"],options);
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (result[@"outputPath"]) [self.services command:@"ignore" args:@{@"path":result[@"outputPath"],@"outputFingerprint":result[@"outputFingerprint"]}];
-                if (!result[@"error"] && [options[@"s3Enabled"] boolValue]) {
-                    [self dispatch:@"upload" values:@{@"id":job[@"id"],@"result":result}];
-                    [self render];
-                    [self.services command:@"upload" args:@{@"id":job[@"id"],@"result":result,@"settings":options}];
-                } else [self finish:job[@"id"] result:result];
+                [self claim:next options:options estimate:bytes];
             });
         });
         return;
     }
+    if (active || _pendingImports) return;
     if (_testing) {
-        printf("%ld saved · %ld skipped · %ld failed\n",(long)_saved,(long)(_completed-_saved),(long)_failed);
+        printf("%ld saved · %ld skipped · %ld failed · peak=%lu\n",(long)_saved,(long)(_completed-_saved),(long)_failed,(unsigned long)_peakJobs);
         exit(_failed||!_completed);
     }
     if (_completed+_failed && ![_queue[@"paused"] boolValue]) {
@@ -165,6 +234,7 @@ static id Value(id value) { return value == NSNull.null ? nil : value; }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag { [self show]; return NO; }
 - (void)applicationWillTerminate:(NSNotification *)note { TAStopCorner(); [_services command:@"stopWatch" args:@{}]; }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
+    NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     NSDictionary *env=NSProcessInfo.processInfo.environment;
     _testing=env[@"TINY_ASSETS_QA_DROP"]!=nil && env[@"TINY_ASSETS_DATA"]!=nil;
     if (_testing) {
@@ -243,20 +313,36 @@ static int cli(NSArray *args) {
     NSArray *files=TAFiles(parsed[@"paths"]);
     if (!files.count) { fprintf(stderr,"%s\n",Tr(@"error.noImages").UTF8String); return 1; }
     int code=0;
-    for (NSString *file in files) @autoreleasepool {
-        NSDictionary *result=TACompress(file,options);
-        if (result[@"error"]) {
-            fprintf(stderr,"%s: %s\n",file.UTF8String,Tr(result[@"error"]).UTF8String);
-            code=1; continue;
+    for (NSUInteger i=0; i<files.count;) @autoreleasepool {
+        uint64_t budget=parallelBudget(options);
+        BOOL pair=budget && i+1<files.count &&
+            ta_can_pair(TAJobMemory(files[i],options),TAJobMemory(files[i+1],options),budget);
+        __block NSDictionary *second=nil;
+        dispatch_group_t group=dispatch_group_create();
+        if (pair) {
+            NSString *other=files[i+1];
+            dispatch_group_async(group,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+                second=TACompress(other,options);
+            });
         }
-        printf("%s\t%s\t%s → %s\t%s\n",Tr([result[@"skipped"] boolValue]?@"queue.noReduction":@"common.done").UTF8String,file.lastPathComponent.UTF8String,
-            TASize([result[@"originalBytes"] longLongValue]).UTF8String,TASize([result[@"outputBytes"] longLongValue]).UTF8String,[result[@"outputPath"] UTF8String]);
-        if ([parsed[@"s3"] boolValue]) {
-            NSDictionary *env=NSProcessInfo.processInfo.environment;
-            NSString *remote=TAPutObject(options,result,@{@"accessKeyId":env[@"AWS_ACCESS_KEY_ID"]?:@"",
-                @"secretAccessKey":env[@"AWS_SECRET_ACCESS_KEY"]?:@"",@"sessionToken":env[@"AWS_SESSION_TOKEN"]?:@""});
-            if ([remote hasPrefix:@"s3://"]) puts(remote.UTF8String);
-            else { fprintf(stderr,"%s\n",Tr(remote).UTF8String); code=1; }
+        NSDictionary *first=TACompress(files[i],options);
+        dispatch_group_wait(group,DISPATCH_TIME_FOREVER);
+        // File writes use exclusive links. Keep CLI output in input order.
+        for (NSDictionary *result in (pair ? @[first,second] : @[first])) {
+            NSString *file=files[i++];
+            if (result[@"error"]) {
+                fprintf(stderr,"%s: %s\n",file.UTF8String,Tr(result[@"error"]).UTF8String);
+                code=1; continue;
+            }
+            printf("%s\t%s\t%s → %s\t%s\n",Tr([result[@"skipped"] boolValue]?@"queue.noReduction":@"common.done").UTF8String,file.lastPathComponent.UTF8String,
+                TASize([result[@"originalBytes"] longLongValue]).UTF8String,TASize([result[@"outputBytes"] longLongValue]).UTF8String,[result[@"outputPath"] UTF8String]);
+            if ([parsed[@"s3"] boolValue]) {
+                NSDictionary *env=NSProcessInfo.processInfo.environment;
+                NSString *remote=TAPutObject(options,result,@{@"accessKeyId":env[@"AWS_ACCESS_KEY_ID"]?:@"",
+                    @"secretAccessKey":env[@"AWS_SECRET_ACCESS_KEY"]?:@"",@"sessionToken":env[@"AWS_SESSION_TOKEN"]?:@""});
+                if ([remote hasPrefix:@"s3://"]) puts(remote.UTF8String);
+                else { fprintf(stderr,"%s\n",Tr(remote).UTF8String); code=1; }
+            }
         }
     }
     return code;

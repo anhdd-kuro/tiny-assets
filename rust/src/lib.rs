@@ -41,19 +41,86 @@ json_export!(ta_queue, queue::transition, state, n, event, m);
 json_export!(ta_summary, queue::summary, state, n);
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn ta_palette(red: bool, out: *mut u8, cap: usize) -> u64 {
-    let (base, middle, end, accent, primary, tint, canvas) = if red {
-        (
-            0x451421, 0x78223b, 0xab1338, 0xac1d42, 0xff9caf, 0xffdae2, 0x28151d,
-        )
-    } else {
-        (
-            0x1e3932, 0x2b5148, 0x006241, 0x00754a, 0x77d6a8, 0xd4e9e2, 0x142923,
-        )
-    };
-    let palette = serde_json::json!({"base":base,"middle":middle,"end":end,"accent":accent,
-        "primary":primary,"tint":tint,"canvas":canvas});
+unsafe extern "C" fn ta_component_palette(out: *mut u8, cap: usize) -> u64 {
+    let palette = serde_json::json!({
+        "canvas":0x0a0a0a, "surface":0x141414, "raised":0x1b1b1b, "line":0x262626,
+        "ink":0xffffff, "muted":0x979797, "accent":0xe0354e, "primary":0xdc1f3a,
+        "hover":0x262626, "selected":0x5a2236
+    });
     unsafe { write(palette.to_string().as_bytes(), out, cap) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ta_sidebar(out: *mut u8, cap: usize) -> u64 {
+    let items = b"images|settings.images|photo
+automation|settings.automation|bolt
+general|settings.general|slider.horizontal.3
+cloud|s3.heading|icloud
+history|history.heading|clock.arrow.circlepath";
+    unsafe { write(items, out, cap) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ta_table(width: f64, columns: *mut f64, len: usize) -> bool {
+    if columns.is_null() || len < 3 || width < 420.0 || !width.is_finite() {
+        return false;
+    }
+    let status_width = if width > 660.0 { 220.0 } else { 158.0 };
+    let time = width - 138.0;
+    unsafe {
+        columns
+            .cast::<[f64; 3]>()
+            .write([32.0, time - status_width, time])
+    };
+    true
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn ta_row_fill(active: bool, interaction: u64, selected_fill: u64) -> u64 {
+    match interaction {
+        2 => 3,
+        _ if active => selected_fill,
+        1 => 2,
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ta_disclose(
+    current: *const u8,
+    n: usize,
+    clicked: *const u8,
+    m: usize,
+) -> bool {
+    let Some(id) = (unsafe { input(clicked, m) }) else {
+        return false;
+    };
+    // An empty NSData may expose a null pointer before the first selection.
+    !id.is_empty() && (n == 0 || unsafe { input(current, n) }.is_some_and(|old| old != id))
+}
+
+#[test]
+fn disclosure_opens_switches_and_closes() {
+    let select = |old: &[u8], new: &[u8]| unsafe {
+        ta_disclose(old.as_ptr(), old.len(), new.as_ptr(), new.len())
+    };
+    assert!(unsafe { ta_disclose(ptr::null(), 0, b"a".as_ptr(), 1) });
+    assert!(select(b"a", b"b"));
+    assert!(!select(b"a", b"a"));
+    assert!(!select(b"a", b""));
+    assert_ne!(ta_row_fill(true, 1, 3), ta_row_fill(false, 1, 3));
+}
+
+#[test]
+fn table_preserves_timestamp_and_rejects_short_buffers() {
+    let mut cols = [0.0; 3];
+    assert!(!unsafe { ta_table(520., cols.as_mut_ptr(), 2) });
+    assert_eq!(cols, [0.0; 3]);
+    assert!(unsafe { ta_table(520., cols.as_mut_ptr(), 3) });
+    let narrow = cols;
+    assert!(unsafe { ta_table(850., cols.as_mut_ptr(), 3) });
+    assert!(cols[1] - cols[0] > narrow[1] - narrow[0]);
+    assert_eq!(520. - narrow[2], 850. - cols[2]);
 }
 
 fn corner(

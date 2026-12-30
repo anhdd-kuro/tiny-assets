@@ -49,6 +49,7 @@ images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qu
 images|toggle|overwrite|settings.overwrite
 images|choice|format|settings.format|original:settings.originalFormat,png:PNG,jpeg:JPEG,webp:WebP,avif:AVIF
 images|folder|outputDirectory|settings.outputFolder
+images|toggle|autoParallel|settings.autoParallel
 images|presets|presets|preset.title
 images|number|quality|preset.quality
 images|toggle|resizeEnabled|settings.resize
@@ -68,8 +69,6 @@ automation|button|openNotificationSettings|notifications.openSettings
 automation|button|refreshNotificationDiagnostics|notificationDiagnostics.refresh
 automation|button|revealNotificationLogs|notificationDiagnostics.logs
 general|choice|language|settings.language|vi:Tiếng Việt,en:English,ja:日本語
-general|choice|theme|theme.title|classic:Tiny Assets,blood:Blood
-general|choice|backgroundStyle|settings.background|gradient:settings.background.gradient,solid:settings.background.solid
 general|toggle|glassEnabled|settings.glass
 general|slider|glassOpacity|settings.glassOpacity
 cloud|toggle|s3Enabled|s3.enabled

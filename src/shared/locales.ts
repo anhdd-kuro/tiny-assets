@@ -3,6 +3,7 @@ import { APP_NAME } from './app';
 
 export const LOCALES = ['en', 'vi', 'ja'] as const;
 const messages = {
+  'settings.autoParallel': ['Auto parallel compression', 'Tự động nén song song', '自動並列圧縮'],
   'app.hide': [`Hide ${APP_NAME}`, `Ẩn ${APP_NAME}`, `${APP_NAME}を隠す`],
   'app.edit': ['Edit', 'Chỉnh sửa', '編集'],
   'Cut': ['Cut', 'Cắt', 'カット'],
@@ -187,6 +188,12 @@ const messages = {
   'history.count': ['{count} events', '{count} hoạt động', '{count}件'],
   'history.clearAction': ['Clear History…', 'Xóa lịch sử…', '履歴を消去…'],
   'history.clearConfirm': ['Clear the activity history on this Mac? Your images will be kept.', 'Xóa lịch sử hoạt động trên máy Mac này? Ảnh của bạn vẫn được giữ nguyên.', 'このMacの履歴を消去しますか？画像は削除されません。'],
+  'history.item': ['Item', 'Tên', '項目'],
+  'history.status': ['Activity', 'Hoạt động', '操作'],
+  'history.time': ['Time', 'Thời gian', '日時'],
+  'history.watchStarted': ['Watching', 'Đang theo dõi', '監視中'],
+  'history.source': ['Source', 'Nguồn', '入力元'],
+  'history.size': ['Size', 'Dung lượng', 'サイズ'],
   'history.output': ['Output', 'Ảnh đầu ra', '出力先'],
   'history.action.detected': ['Added to queue', 'Đã thêm vào danh sách', 'キューに追加'],
   'history.action.watchDetected': ['Automatically added from watched folder', 'Tự động nhận ảnh từ thư mục theo dõi', '監視フォルダから自動追加'],
