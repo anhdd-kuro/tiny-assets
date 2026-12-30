@@ -2,6 +2,7 @@
 #import "services.h"
 #import "tiny.h"
 
+extern const CGFloat TABodySize;
 NSArray *TAFiles(NSArray *paths);
 NSDictionary *TACompress(NSString *path, NSDictionary *settings);
 void TASetCorner(NSDictionary *, NSDictionary *, NSDictionary *, NSWindow *, void (^)(NSArray *), void (^)(void));

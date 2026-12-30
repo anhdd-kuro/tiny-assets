@@ -1,6 +1,8 @@
 #import "app.h"
 #import <QuartzCore/QuartzCore.h>
 
+const CGFloat TABodySize = 15;
+
 NSColor *Hex(unsigned rgb) {
     return [NSColor colorWithSRGBRed:(rgb>>16)/255. green:((rgb>>8)&255)/255. blue:(rgb&255)/255. alpha:1];
 }
@@ -21,6 +23,7 @@ NSColor *Token(NSString *key) {
 NSButton *Button(NSString *title, NSString *action, id target) {
     NSButton *b=[NSButton buttonWithTitle:title target:target action:@selector(action:)];
     b.identifier=action;
+    b.font=[NSFont systemFontOfSize:TABodySize];
     [b sizeToFit];
     return b;
 }
@@ -179,7 +182,7 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     NSImage *image=Mascot(self.settings);
     // AppKit measures the image as soon as it is assigned to the status item.
     NSImage *icon=[image copy];
-    icon.size=NSMakeSize(15,15);
+    icon.size=NSMakeSize(19,19);
     self.tray.button.imagePosition=NSImageOnly;
     self.tray.button.image=icon;
     self.tray.menu=trayMenu;
@@ -268,11 +271,11 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
         NSButton *choose=Button([Tr(@"app.addImages") stringByAppendingString:@"  ⌘O"],@"files",self);
         choose.bordered=NO; choose.wantsLayer=YES;
         choose.layer.cornerRadius=18; choose.layer.backgroundColor=(dark?Token(@"primary"):accent).CGColor;
-        choose.contentTintColor=dark?Token(@"base"):NSColor.whiteColor; choose.font=[NSFont systemFontOfSize:16 weight:NSFontWeightSemibold];
+        choose.contentTintColor=dark?Token(@"base"):NSColor.whiteColor; choose.font=[NSFont systemFontOfSize:TABodySize weight:NSFontWeightSemibold];
         CGFloat buttonWidth=MAX(154,ceil(choose.intrinsicContentSize.width)+20);
         Place(card,choose,(cw-buttonWidth)/2,ch/2-80,buttonWidth,36);
         if ([self.settings[@"overwrite"] boolValue]) {
-            NSTextField *warn=Label(Tr(@"settings.overwriteWarning"),13,YES); warn.textColor=NSColor.systemRedColor; warn.alignment=NSTextAlignmentCenter;
+            NSTextField *warn=Label(Tr(@"settings.overwriteWarning"),TABodySize,YES); warn.textColor=NSColor.systemRedColor; warn.alignment=NSTextAlignmentCenter;
             Place(card,warn,10,ch/2+100,cw-20,26);
         }
     } else [self rows:card offset:offset];
@@ -305,19 +308,23 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
         NSDictionary *result=[job[@"result"] isKindOfClass:NSDictionary.class]?job[@"result"]:nil;
         NSString *state=job[@"state"];
         BOOL failed=[state isEqual:@"failed"],busy=[state isEqual:@"processing"];
-        NSTextField *name=Label(job[@"name"],13,YES); name.toolTip=job[@"source"];
-        Place(rows,name,8,y+5,width-294,19);
+        NSTextField *name=Label(job[@"name"],TABodySize,YES); name.toolTip=job[@"source"];
+        Place(rows,name,8,y+3,width-312,21);
         NSString *detail=failed?Tr(job[@"error"]):busy?Tr([job[@"phase"] isEqual:@"uploading"]?@"s3.uploading":@"app.processing"):Tr(@"queue.queued");
         if (result && !busy && !failed) detail=[result[@"skipped"] boolValue]?Tr(@"queue.noReduction"):
             [NSString stringWithFormat:@"%@ → %@%@",TASize([job[@"originalBytes"] longLongValue]),TASize([result[@"outputBytes"] longLongValue]),result[@"remoteLocation"]?@" · S3":@""];
         NSTextField *sub=Label(detail,12,NO); sub.toolTip=result[@"remoteLocation"]?:detail;
         sub.textColor=failed?NSColor.systemRedColor:NSColor.secondaryLabelColor;
-        Place(rows,sub,8,y+24,width-230,20);
+        Place(rows,sub,8,y+24,width-(failed?312:222),20);
         if (!busy) {
             NSString *identifier=job[@"id"];
-            if (failed) Place(rows,Button(Tr(@"queue.retry"),[@"retry:" stringByAppendingString:identifier],self),width-270,y+8,90,32);
-            Place(rows,Button(Tr(@"queue.revealShort"),[@"reveal:" stringByAppendingString:identifier],self),width-180,y+8,144,32);
-            NSButton *remove=Button(@"×",[@"remove:" stringByAppendingString:identifier],self); remove.toolTip=Tr(@"queue.remove");
+            if (failed) {
+                NSButton *retry=Button(Tr(@"queue.retryShort"),[@"retry:" stringByAppendingString:identifier],self);
+                retry.accessibilityLabel=[Tr(@"queue.retry") stringByReplacingOccurrencesOfString:@"{name}" withString:job[@"name"]];
+                Place(rows,retry,width-300,y+8,90,32);
+            }
+            Place(rows,Button(Tr(@"queue.revealShort"),[@"reveal:" stringByAppendingString:identifier],self),width-210,y+8,174,32);
+            NSButton *remove=Button(@"×",[@"remove:" stringByAppendingString:identifier],self); remove.toolTip=[Tr(@"queue.remove") stringByReplacingOccurrencesOfString:@"{name}" withString:job[@"name"]];
             Place(rows,remove,width-36,y+8,34,32);
         }
         y+=50;
@@ -332,7 +339,7 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
         NSString *detail=[[Tr(key) stringByReplacingOccurrencesOfString:@"{count}" withString:count] stringByReplacingOccurrencesOfString:@"{percent}" withString:percent];
         summary=[NSString stringWithFormat:@"%@   ·   %@",[Tr(@"queue.saved") stringByReplacingOccurrencesOfString:@"{size}" withString:TASize(saved)],detail];
     } else if ([stats[@"active"] boolValue]) summary=Tr(@"app.processing");
-    NSTextField *total=Label(summary,14,YES);
+    NSTextField *total=Label(summary,TABodySize,YES);
     total.textColor=NSColor.whiteColor; Place(self.window.contentView,total,24,19,w-220,24);
     if ([stats[@"active"] boolValue] || [stats[@"pending"] integerValue]) {
         BOOL paused=[self.queue[@"paused"] boolValue];

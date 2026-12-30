@@ -57,7 +57,7 @@ void TestUI(Tiny *app) {
     NSCAssert([app.settings[@"theme"] isEqual:@"blood"],@"Theme failed");
     [app.tray.button.window.contentView layoutSubtreeIfNeeded];
     CGFloat width=NSWidth(app.tray.button.frame);
-    NSCAssert(NSEqualSizes(app.tray.button.image.size,NSMakeSize(15,15)),@"Unexpected menu icon size");
+    NSCAssert(NSEqualSizes(app.tray.button.image.size,NSMakeSize(19,19)),@"Unexpected menu icon size");
     printf("Menu bar button %.1f pt, bar %.1f pt\n",width,NSStatusBar.systemStatusBar.thickness);
     NSCAssert(width>0 && width<=NSStatusBar.systemStatusBar.thickness+12,@"Menu bar item too wide");
     NSCAssert(Mascot(app.settings) && classic!=Mascot(app.settings),@"Blood mascot missing");

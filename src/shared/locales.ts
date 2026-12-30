@@ -73,6 +73,7 @@ const messages = {
   'queue.noReduction': ['No further reduction', 'Không giảm thêm', 'これ以上縮小なし'],
   'queue.reveal': ['Show {name} in Finder', 'Hiện {name} trong Finder', 'Finderで{name}を表示'],
   'queue.revealShort': ['Show in Finder', 'Hiện trong Finder', 'Finderで表示'],
+  'queue.retryShort': ['Retry', 'Thử lại', '再試行'],
   'queue.retry': ['Retry {name}', 'Thử lại {name}', '{name}を再試行'],
   'queue.remove': ['Remove {name} from queue', 'Xóa {name} khỏi danh sách', '{name}をキューから削除'],
   'queue.saved': ['Saved {size}', 'Đã tiết kiệm {size}', '{size}削減'],

@@ -102,8 +102,8 @@
     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
     paragraph.alignment = NSTextAlignmentCenter;
     paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
-    [text drawInRect:self.island ? NSMakeRect(76,25,222,24) : NSMakeRect(4,12,98,20)
-      withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:self.island ? 16 : 14 weight:NSFontWeightSemibold],
+    [text drawInRect:self.island ? NSMakeRect(76,25,222,24) : NSMakeRect(0,12,NSWidth(self.bounds),20)
+      withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:TABodySize weight:NSFontWeightSemibold],
                        NSForegroundColorAttributeName:ink, NSParagraphStyleAttributeName:paragraph}];
 }
 

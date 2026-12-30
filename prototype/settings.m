@@ -46,7 +46,7 @@ static void heading(NSView *form, NSString *text, CGFloat y, NSColor *color) {
     [(NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast ? NSColor.whiteColor : [NSColor.whiteColor colorWithAlphaComponent:.25]) setStroke];
     [path stroke];
     NSColor *ink = self.enabled ? Hex(0xf2f0eb) : NSColor.disabledControlTextColor;
-    NSDictionary *attrs = @{NSFontAttributeName:[NSFont systemFontOfSize:14 weight:NSFontWeightMedium], NSForegroundColorAttributeName:ink};
+    NSDictionary *attrs = @{NSFontAttributeName:[NSFont systemFontOfSize:TABodySize weight:NSFontWeightMedium], NSForegroundColorAttributeName:ink};
     [self.titleOfSelectedItem drawInRect:NSMakeRect(12,7,NSWidth(rect)-42,20) withAttributes:attrs];
     CGFloat x = NSMaxX(rect)-15;
     NSBezierPath *chevron = [NSBezierPath bezierPath];
@@ -76,7 +76,7 @@ static NSString *stamp(id value) {
 static CGFloat detail(NSView *host, NSString *text, CGFloat y, BOOL secondary) {
     NSTextField *field = [NSTextField wrappingLabelWithString:text];
     field.selectable = YES;
-    field.font = [NSFont systemFontOfSize:secondary ? 12 : 13 weight:secondary ? NSFontWeightRegular : NSFontWeightSemibold];
+    field.font = [NSFont systemFontOfSize:secondary ? 12 : TABodySize weight:secondary ? NSFontWeightRegular : NSFontWeightSemibold];
     field.textColor = secondary ? NSColor.secondaryLabelColor : NSColor.labelColor;
     CGFloat width = host.bounds.size.width-48;
     field.preferredMaxLayoutWidth = width;
@@ -145,7 +145,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         button.image = [NSImage imageWithSystemSymbolName:symbols[i] accessibilityDescription:nil];
         button.imagePosition = NSImageLeading;
         BOOL selected = [self.pane isEqual:panes[i]];
-        button.font = [NSFont systemFontOfSize:14 weight:selected ? NSFontWeightSemibold : NSFontWeightMedium];
+        button.font = [NSFont systemFontOfSize:TABodySize weight:selected ? NSFontWeightSemibold : NSFontWeightMedium];
         button.contentTintColor = selected ? Token(@"base") : ink;
         CGFloat sy = 16+39*i;
         if (selected) plate(root,NSMakeRect(8,sy,139,33),16.5,Token(@"tint"));
@@ -207,7 +207,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
                 NSButton *button=settingButton(self,Tr(pair[1]),@"quality");
                 button.tag=[pair[0] integerValue];
                 button.bordered=NO;
-                button.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
+                button.font=[NSFont systemFontOfSize:TABodySize weight:NSFontWeightMedium];
                 button.cell.wraps=YES;
                 BOOL active=button.tag==[value integerValue];
                 if (active) plate(form,NSMakeRect(45+cell*i,y+61,cell-3,42),21,accent);
@@ -239,11 +239,11 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             continue;
         }
         NSTextField *label = [NSTextField wrappingLabelWithString:title];
+        label.font=[NSFont systemFontOfSize:TABodySize];
         if (images) {
             label.textColor=disabled ? NSColor.disabledControlTextColor : ink;
-            label.font=[NSFont systemFontOfSize:14 weight:NSFontWeightRegular];
-            place(form,label,38,y+6,x-42,30);
-        } else place(form,label,24,y+4,x-30,32);
+            place(form,label,38,y+6,x-42,38);
+        } else place(form,label,24,y+4,x-30,38);
         if ([kind isEqual:@"presets"]) {
             NSPopUpButton *popup = [NSPopUpButton new];
             [popup addItemWithTitle:Tr(@"preset.custom")];
@@ -254,10 +254,12 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             }
             control = popup;
             y += 34;
-            place(form,settingButton(self,Tr(@"preset.save"),@"savePreset"),x,y,room/2-4,28);
+            NSButton *save = settingButton(self,Tr(@"preset.save"),@"savePreset");
             NSButton *remove = settingButton(self,Tr(@"preset.delete"),@"deletePreset");
             remove.enabled = self.selectedPreset != nil;
-            place(form,remove,x+room/2+4,y,room/2-4,28);
+            CGFloat half = MAX(room/2-4,MAX(save.intrinsicContentSize.width,remove.intrinsicContentSize.width));
+            place(form,save,x+room-2*half-8,y,half,28);
+            place(form,remove,x+room-half,y,half,28);
             y -= 34;
         } else if ([kind isEqual:@"choice"]) {
             NSPopUpButton *popup = [NSPopUpButton new];
@@ -278,7 +280,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             NSSlider *slider = [NSSlider sliderWithValue:[value doubleValue] minValue:20 maxValue:100 target:nil action:nil];
             slider.continuous = NO;
             w -= 58;
-            place(form,Label([NSString stringWithFormat:@"%@%%",value],13,NO),x+w+8,y+4,50,22);
+            place(form,Label([NSString stringWithFormat:@"%@%%",value],TABodySize,NO),x+w+8,y+4,50,22);
             control = slider;
         } else if ([kind isEqual:@"folder"]) {
             NSButton *choose = settingButton(self,Tr(@"common.choose"),key);
@@ -304,6 +306,8 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             disabled = ![s[@"s3Bucket"] length] || ![s[@"s3Region"] length] ||
                 ![[self.services command:@"hasS3Credentials" args:@{}] boolValue];
         }
+        if ([control isKindOfClass:NSTextField.class] || [control isKindOfClass:NSPopUpButton.class])
+            control.font = [NSFont systemFontOfSize:TABodySize];
         control.identifier = key;
         control.target = self;
         control.action = @selector(setting:);
@@ -370,6 +374,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         NSAlert *alert = [NSAlert new];
         alert.messageText = Tr(@"preset.title");
         NSTextField *name = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,260,26)];
+        name.font=[NSFont systemFontOfSize:TABodySize];
         name.identifier=@"presetName";
         name.stringValue = self.selectedPreset ?: @"";
         alert.accessoryView = name;
