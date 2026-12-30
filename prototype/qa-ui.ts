@@ -5,10 +5,11 @@ import { join } from 'node:path';
 import { APP_NAME } from '../src/shared/app.ts';
 
 const root = import.meta.dirname;
-const app = join(root, 'bin', APP_NAME + ' QA.app');
+const rust = process.argv.includes('--rust');
+const app = join(root, rust ? 'bin/rust' : 'bin', APP_NAME + ' QA.app');
 const profile = mkdtempSync(join(tmpdir(), 'tiny-blood-ui-'));
 try {
-  execFileSync(process.execPath, ['--import', 'tsx', join(root,'build.ts'), '--qa'], { stdio:'inherit' });
+  execFileSync(process.execPath, ['--import', 'tsx', join(root,'build.ts'), '--qa', ...(rust ? ['--rust'] : [])], { stdio:'inherit' });
   execFileSync(join(app, 'Contents/MacOS/tiny-assets'), [], {
     env: { ...process.env, TINY_ASSETS_DATA: profile }, stdio: 'inherit', timeout: 15000, killSignal: 'SIGKILL',
   });

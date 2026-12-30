@@ -14,7 +14,7 @@ import { DEFAULT_SETTINGS } from '../src/main/features/settings/store.ts';
 const dir = await mkdtemp(join(tmpdir(),'tiny-gui-'));
 const electron: string = createRequire(import.meta.url)('electron');
 const entry = join(dir,'driver.cjs');
-const binary = join(import.meta.dirname,'bin/Tiny Assets QA.app/Contents/MacOS/tiny-assets');
+const binary = (name:string) => join(import.meta.dirname, name==='Rust'?'bin/rust':'bin','Tiny Assets QA.app/Contents/MacOS/tiny-assets');
 function rss(pid: number) {
   const rows = execFileSync('/bin/ps',['-axo','pid=,ppid=,rss='],{encoding:'utf8'})
     .trim().split('\n').map(row => row.trim().split(/\s+/).map(Number));
@@ -38,7 +38,7 @@ async function measure(name:string, round:number) {
   await writeFile(join(profile,'settings.json'),JSON.stringify({...DEFAULT_SETTINGS, notificationsEnabled:false,
     cornerMode:'nearby', outputDirectory:output, overwrite:false, s3Enabled:false, watchEnabled:false}));
   const start = performance.now();
-  const child = spawn(name==='Electron'?electron:binary, name==='Electron'?[entry]:[],{
+  const child = spawn(name==='Electron'?electron:binary(name), name==='Electron'?[entry]:[],{
     env:{...process.env,ELECTRON_RUN_AS_NODE:undefined,TA_BENCH_DIR:folder,TINY_ASSETS_DATA:profile,TINY_ASSETS_QA_DROP:undefined},
     stdio:['pipe','pipe','inherit']});
   const exited = new Promise(resolve=>child.once('exit',resolve));
@@ -81,11 +81,22 @@ try {
   await build({entryPoints:['prototype/bench-electron.ts'],bundle:true,platform:'node',external:['electron'],outfile:entry});
   await mkdir(join(dir,'input'));
   await fixtures(join(dir,'input'));
+  const names=process.argv.includes('--rust') ? ['Electron','Blood','Rust'] : ['Electron','Blood'];
+  const runs: Awaited<ReturnType<typeof measure>>[] = [];
   for (let round=1;round<=3;round++) {
-    for (const name of round===2?['Blood','Electron']:['Electron','Blood']) await measure(name,round);
+    for (const name of names) runs.push(await measure(name,round));
     const folder = join(dir,'Electron'+round,'output');
-    for (const file of await readdir(folder))
-      assert((await readFile(join(folder,file))).equals(await readFile(join(dir,'Blood'+round,'output',file))));
+    for (const file of await readdir(folder)) {
+      const expected = await readFile(join(folder,file));
+      for (const name of names.filter(n=>n!=='Electron'))
+        assert(expected.equals(await readFile(join(dir,name+round,'output',file))), name+' differs on '+file);
+    }
     console.log('Identical outputs for all four images');
+    names.push(names.shift()!);
   }
+  console.table(names.map(name => {
+    const samples=runs.filter(r=>r.name===name);
+    return { name, readyMs:median(samples.map(r=>r.readyMs)), idleMiB:median(samples.map(r=>r.idleMiB)),
+      batchMs:median(samples.map(r=>r.batchMs)), peakMiB:median(samples.map(r=>r.peakMiB)) };
+  }));
 } finally { await rm(dir,{recursive:true,force:true}); }

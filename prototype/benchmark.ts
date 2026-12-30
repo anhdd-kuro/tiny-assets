@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { createRequire } from 'node:module';
 
 const root = resolve(import.meta.dirname, '..');
-const binary = join(import.meta.dirname, 'bin/Tiny Assets.app/Contents/MacOS/tiny-assets');
+const binary = join(import.meta.dirname, process.argv.includes('--rust') ? 'bin/rust' : 'bin', 'Tiny Assets.app/Contents/MacOS/tiny-assets');
 const dir = await mkdtemp(join(tmpdir(), 'tiny-assets-'));
 const env = { ...process.env, TINY_ASSETS_DATA: join(dir, 'profile'), NODE_PATH: join(root, 'node_modules') };
 const output = join(dir, 'candidate');
@@ -68,10 +68,10 @@ try {
   const originals = await Promise.all(inputs.map(file => readFile(file)));
   const baselineOnly = process.argv.includes('--baseline');
   const first = process.argv.includes('--blood-first') && !baselineOnly;
-  if (first) measure('Blood + libvips', binary, args);
+  if (first) measure(process.argv.includes('--rust') ? 'Rust + libvips' : 'Blood + libvips', binary, args);
   if (electron) measure('Electron main + sharp', createRequire(import.meta.url)('electron'), [worker, ...inputs]);
   else measure('Node + sharp', process.execPath, [worker, ...inputs]);
-  if (!baselineOnly && !first) measure('Blood + libvips', binary, args);
+  if (!baselineOnly && !first) measure(process.argv.includes('--rust') ? 'Rust + libvips' : 'Blood + libvips', binary, args);
   const rows = [];
   for (const [i, file] of inputs.entries()) {
     assert((await readFile(file)).equals(originals[i]), 'Source modified');
@@ -83,7 +83,7 @@ try {
       assert(reference.equals(await readFile(join(output, basename(file, ext) + '-tinified' + ext))), 'Encoder outputs differ for ' + ext);
     }
     rows.push({ ext, input: originals[i].length, sharpBytes: baseline.bytes, sharpRMSE: baseline.rgbaRMSE,
-      bloodBytes: candidate?.bytes, bloodRMSE: candidate?.rgbaRMSE });
+      nativeBytes: candidate?.bytes, nativeRMSE: candidate?.rgbaRMSE });
   }
   console.table(rows);
   if (!baselineOnly) {

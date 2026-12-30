@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 
-const binary = join(import.meta.dirname, 'bin/Tiny Assets.app/Contents/MacOS/tiny-assets');
+const binary = join(import.meta.dirname, process.argv.includes('--rust') ? 'bin/rust' : 'bin', 'Tiny Assets.app/Contents/MacOS/tiny-assets');
 const dir = await mkdtemp(join(tmpdir(), 'blood-drop-'));
 function run(file: string, drop = false, expected = 0, args: string[] = []) {
   const result = spawnSync(binary, drop ? [] : [...args, file], {

@@ -1,0 +1,36 @@
+images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qualityBalanced,60:settings.qualityStrong
+images|toggle|overwrite|settings.overwrite
+images|choice|format|settings.format|original:settings.originalFormat,png:PNG,jpeg:JPEG,webp:WebP,avif:AVIF
+images|folder|outputDirectory|settings.outputFolder
+images|presets|presets|preset.title
+images|number|quality|preset.quality
+images|toggle|resizeEnabled|settings.resize
+images|choice|resizeMode|settings.resizeMode|dimensions:settings.resizeDimensionsMode,percent:settings.resizePercentMode
+images|number|resizePercent|settings.resizePercent
+images|choice|resizeMethod|settings.method|fit:settings.method.fit,cover:settings.method.cover,scale:settings.method.scale,thumb:settings.method.thumb
+images|number|width|settings.width
+images|number|height|settings.height
+automation|folder|watchPath|watch.heading
+automation|toggle|watchEnabled|watch.start
+automation|toggle|cornerEnabled|corner.enabled
+automation|choice|cornerMode|corner.mode|always:corner.always,nearby:corner.nearby
+automation|choice|dropCorner|corner.position|topRight:corner.topRight,topLeft:corner.topLeft,bottomRight:corner.bottomRight,bottomLeft:corner.bottomLeft,topCenter:corner.topCenter
+automation|toggle|notificationsEnabled|notifications.enabled
+automation|button|testNotification|notifications.test
+automation|button|openNotificationSettings|notifications.openSettings
+automation|button|refreshNotificationDiagnostics|notificationDiagnostics.refresh
+automation|button|revealNotificationLogs|notificationDiagnostics.logs
+general|choice|language|settings.language|vi:Tiếng Việt,en:English,ja:日本語
+general|choice|theme|theme.title|classic:Tiny Assets,blood:Blood
+general|choice|backgroundStyle|settings.background|gradient:settings.background.gradient,solid:settings.background.solid
+general|toggle|glassEnabled|settings.glass
+general|slider|glassOpacity|settings.glassOpacity
+cloud|toggle|s3Enabled|s3.enabled
+cloud|text|s3Region|s3.region
+cloud|text|s3Bucket|s3.bucket
+cloud|text|s3Prefix|s3.prefix
+cloud|secret|accessKeyId|s3.accessKeyId
+cloud|secret|secretAccessKey|s3.secretAccessKey
+cloud|secret|sessionToken|s3.sessionToken
+cloud|button|saveS3Credentials|s3.saveCredentials
+history|button|clearHistory|history.clearAction
