@@ -3,7 +3,7 @@ import type { AppState, Job, Language } from '../../../shared/contracts';
 import type { ActionRunner } from '../application/useAppState';
 import type { Translator } from '../../../shared/localization';
 import { controls } from '../../lib/controls.stylex';
-import { theme } from '../../lib/theme.stylex';
+import { originalTheme, theme } from '../../lib/theme.stylex';
 import { formatReduction } from './formatting';
 import { Icon } from '../../lib/Icon';
 
@@ -72,7 +72,7 @@ export function QueueFooter({ state, run, t, glass = false, chromeAlpha = .35 }:
   const primary = state.jobs.some((job) => job.state === 'processing' && job.phase === 'uploading') ? t('s3.uploading') : hasCompleted ? t('queue.saved', { size: bytes(summary.saved, state.settings.language) }) : state.isProcessing ? t('app.processing') : summary.failed ? t('app.errorCount', { count: summary.failed }) : t('queue.ready');
   const button = state.isProcessing ? t(state.paused ? 'queue.pausing' : 'queue.pause') : summary.pending ? t('queue.compress', { count: summary.pending }) : '';
   if (!state.jobs.length) return null;
-  return <footer {...stylex.props(styles.footer, glass && styles.glassChrome(`rgba(12,12,12,${chromeAlpha})`))}>
+  return <footer {...stylex.props(styles.footer, originalTheme, glass && styles.glassChrome(`rgba(18,43,35,${chromeAlpha})`))}>
     <div {...stylex.props(styles.summary)}><strong {...stylex.props(styles.summaryTitle)}>{primary}</strong>
       {state.settings.overwrite && <span {...stylex.props(styles.overwrite)}><Icon name="warning" size={14} />{t('settings.overwriteWarning')}</span>}
       {hasCompleted && <span {...stylex.props(styles.summaryMeta)}>{t('queue.completed', { count: summary.completed.length, percent: formatReduction(summary.original, summary.original - summary.saved, state.settings.language) })}</span>}</div>
@@ -82,21 +82,21 @@ export function QueueFooter({ state, run, t, glass = false, chromeAlpha = .35 }:
 
 const spin = stylex.keyframes({ to: { transform: 'rotate(360deg)' } });
 const styles = stylex.create({
-  section: { margin: 0 }, heading: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 },
-  title: { fontSize: '.8125rem', fontWeight: 600, margin: 0, color: theme.secondary }, count: { fontWeight: 400, marginLeft: 5, fontVariantNumeric: 'tabular-nums' },
-  actions: { display: 'flex', gap: 16 }, textButton: { borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent', paddingBlock: 5, paddingInline: 2, backgroundColor: { default: 'transparent', ':active': theme.controlPressed }, borderRadius: 4, fontSize: '.75rem', color: { default: theme.secondary, ':hover': theme.text } },
+  section: { margin: 0 }, heading: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', marginBottom: 'var(--space-2)' },
+  title: { fontSize: 'var(--text-ui)', fontWeight: 600, margin: 0, color: theme.accent }, count: { paddingInline: 'var(--space-2)', paddingBlock: 2, borderRadius: 'var(--radius-pill)', backgroundColor: theme.accentTint, fontWeight: 600, marginLeft: 5, fontVariantNumeric: 'tabular-nums' },
+  actions: { display: 'flex', gap: 'var(--space-3)' }, textButton: { borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent', paddingBlock: 5, paddingInline: 'var(--space-2)', backgroundColor: { default: 'transparent', ':hover': theme.accentTint, ':active': theme.controlPressed }, borderRadius: 'var(--radius-pill)', fontSize: 'var(--text-caption)', color: { default: theme.secondary, ':hover': theme.text } },
   list: { listStyle: 'none', padding: 0, margin: 0, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: theme.separator },
-  row: { display: 'grid', gridTemplateColumns: { default: '16px minmax(0,1fr) 144px 56px 92px', '@media (max-width: 740px)': '16px minmax(0,1fr) 124px 48px 92px' }, alignItems: 'center', gap: 8, paddingBlock: 8, paddingInline: 0, minHeight: 44, borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: theme.separator },
-  fileIcon: { display: 'flex', alignItems: 'center', color: theme.secondary }, errorColor: { color: theme.danger },
-  info: { minWidth: 0 }, nameLine: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }, name: { display: 'block', fontSize: '.8125rem', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: '18px' },
-  meta: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, fontSize: '.75rem', color: theme.secondary, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }, strike: { textDecoration: 'line-through' }, output: { color: theme.text },
-  error: { fontSize: '.75rem', lineHeight: 1.4, color: theme.danger, overflowWrap: 'anywhere', marginTop: 4, marginBottom: 0 },
-  result: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 }, saved: { fontSize: '.8125rem', fontWeight: 550, fontVariantNumeric: 'tabular-nums' },
-  s3: { fontSize: '.6875rem', color: theme.secondary, fontWeight: 500, flexShrink: 0 }, rowActions: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }, action: { width: 28, height: 28 },
-  state: { fontSize: '.75rem', color: theme.secondary }, spinner: { width: 14, height: 14, borderWidth: 1.5, borderStyle: 'solid', borderColor: theme.border, borderTopColor: theme.secondary, borderRadius: '50%', animationName: { default: spin, '@media (prefers-reduced-motion: reduce)': 'none' }, animationDuration: '.8s', animationTimingFunction: 'linear', animationIterationCount: 'infinite' },
-  footer: { display: 'flex', alignItems: 'center', gap: 16, minHeight: 56, paddingBlock: 8, paddingInline: 20, backgroundColor: theme.toolbar, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: theme.separator, flexShrink: 0 },
-  glassChrome: (color: string) => ({ boxShadow: 'inset 0 1px rgba(255,255,255,.12)', backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': '#316d87', '@media (prefers-contrast: more)': '#20556a' }, backdropFilter: { default: 'blur(24px)', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' } }),
-  overwrite: { display: 'flex', alignItems: 'center', gap: 8, color: theme.danger, fontSize: '.75rem', lineHeight: '16px' },
-  summary: { display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }, summaryTitle: { fontSize: '.8125rem', fontWeight: 550 }, summaryMeta: { fontSize: '.75rem', color: theme.secondary },
-  primary: { marginLeft: 'auto', paddingBlock: 4, paddingInline: 12, fontWeight: 550, minHeight: 28, whiteSpace: 'nowrap', color: theme.primaryText, borderColor: 'transparent', backgroundColor: { default: theme.accent, ':hover': theme.accentHover, ':active': theme.accentPressed } },
+  row: { display: 'grid', gridTemplateColumns: { default: '16px minmax(0,1fr) 144px 56px 92px', '@media (max-width: 740px)': '16px minmax(0,1fr) 124px 48px 92px' }, alignItems: 'center', gap: 'var(--space-2)', paddingBlock: 'var(--space-2)', paddingInline: 0, minHeight: 44, borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: theme.separator },
+  fileIcon: { display: 'flex', alignItems: 'center', color: theme.accent }, errorColor: { color: theme.danger },
+  info: { minWidth: 0 }, nameLine: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }, name: { display: 'block', fontSize: 'var(--text-ui)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.5 },
+  meta: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 'var(--space-2)', fontSize: 'var(--text-caption)', color: theme.secondary, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }, strike: { textDecoration: 'line-through' }, output: { color: theme.text },
+  error: { fontSize: 'var(--text-caption)', lineHeight: 1.5, color: theme.danger, overflowWrap: 'anywhere', marginTop: 'var(--space-1)', marginBottom: 0 },
+  result: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 }, saved: { color: theme.success, fontSize: 'var(--text-ui)', fontWeight: 550, fontVariantNumeric: 'tabular-nums' },
+  s3: { fontSize: 'var(--text-caption)', color: theme.secondary, fontWeight: 500, flexShrink: 0 }, rowActions: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 'var(--space-1)' }, action: { width: 28, height: 28 },
+  state: { fontSize: 'var(--text-caption)', color: theme.secondary }, spinner: { width: 14, height: 14, borderWidth: 1.5, borderStyle: 'solid', borderColor: theme.border, borderTopColor: theme.secondary, borderRadius: '50%', animationName: { default: spin, '@media (prefers-reduced-motion: reduce)': 'none' }, animationDuration: '.8s', animationTimingFunction: 'linear', animationIterationCount: 'infinite' },
+  footer: { color: theme.text, display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minHeight: 56, paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-3)', backgroundColor: theme.toolbar, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: theme.separator, flexShrink: 0 },
+  glassChrome: (color: string) => ({ boxShadow: 'inset 0 1px rgba(255,255,255,.12)', backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': 'var(--color-house)', '@media (prefers-contrast: more)': 'var(--color-house)' }, backdropFilter: { default: 'blur(24px)', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' } }),
+  overwrite: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', color: theme.danger, fontSize: 'var(--text-caption)', lineHeight: 1.5 },
+  summary: { display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', minWidth: 0 }, summaryTitle: { fontSize: 'var(--text-ui)', fontWeight: 550 }, summaryMeta: { fontSize: 'var(--text-caption)', color: theme.secondary },
+  primary: { marginLeft: 'auto', paddingBlock: 7, paddingInline: 'var(--space-3)', fontSize: 'var(--text-body)', fontWeight: 600, minHeight: 36, whiteSpace: 'nowrap', color: theme.primaryText, borderColor: 'transparent', backgroundColor: { default: theme.accent, ':hover': theme.accentHover, ':active': theme.accentPressed } },
 });

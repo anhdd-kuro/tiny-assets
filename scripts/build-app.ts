@@ -21,12 +21,21 @@ function run(command: string, args: string[], env = process.env): void {
 async function buildIcon(): Promise<string> {
   const source = path.join(root, 'src/renderer/assets/dino.png');
   if (!await fs.access(source).then(() => true, () => false)) throw new Error(`Thiếu artwork dino.png cho ${APP_NAME}.`);
+  // Keep the menu bar and in-app mascot transparent. Only the Dock gets a tile.
+  const tile = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
+    <linearGradient id="brand" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#1e3932"/><stop offset=".48" stop-color="#2b5148"/><stop offset="1" stop-color="#006241"/>
+    </linearGradient>
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#brand)"/>
+  </svg>`);
+  const head = await sharp(source).resize(828, 828).png().toBuffer();
+  const artwork = await sharp(tile).composite([{ input: head, gravity: 'center' }]).png().toBuffer();
   const representations = [
     ['icp4', 16], ['ic11', 32], ['icp5', 32], ['ic12', 64], ['ic07', 128],
     ['ic13', 256], ['ic08', 256], ['ic14', 512], ['ic09', 512], ['ic10', 1024],
   ] as const;
   const chunks = await Promise.all(representations.map(async ([type, size]) => {
-    const png = await sharp(source).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).ensureAlpha().png().toBuffer();
+    const png = await sharp(artwork).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).ensureAlpha().png().toBuffer();
     const header = Buffer.alloc(8);
     header.write(type, 0, 4, 'ascii');
     header.writeUInt32BE(png.length + 8, 4);

@@ -108,8 +108,8 @@ export function Settings({ state, category, setCategory, run, t }: Props) {
   });
   return <main {...stylex.props(styles.window, settings.glassEnabled && styles.glass)}>
     <div {...stylex.props(styles.body)}>
-      <nav {...stylex.props(styles.sidebar, settings.glassEnabled && styles.glassSidebar(`light-dark(rgba(237,237,240,${settings.glassOpacity / 100}),rgba(36,36,39,${settings.glassOpacity / 100}))`))} aria-label={t('settings.heading')}>
-        {categories.map((item) => <button type="button" key={item.id} {...stylex.props(controls.focus, styles.navigation, category === item.id && styles.navigationSelected)} aria-current={category === item.id ? 'page' : undefined} onClick={() => setCategory(item.id)}>
+      <nav {...stylex.props(styles.sidebar, settings.glassEnabled && styles.glassSidebar(settings.glassOpacity))} aria-label={t('settings.heading')}>
+        {categories.map((item) => <button type="button" key={item.id} {...stylex.props(controls.focus, styles.navigation, settings.glassEnabled && styles.glassNavigation, category === item.id && styles.navigationSelected)} aria-current={category === item.id ? 'page' : undefined} onClick={() => setCategory(item.id)}>
           <Icon name={item.icon} size={16} /><span>{t(item.label)}</span>
         </button>)}
       </nav>
@@ -189,35 +189,42 @@ export function Settings({ state, category, setCategory, run, t }: Props) {
 }
 
 const styles = stylex.create({
-  window: { height: '100%', color: theme.text, backgroundColor: theme.canvas, fontSize: '.8125rem', lineHeight: '18px' },
+  window: { height: '100%', color: theme.text, backgroundColor: theme.canvas, fontSize: 'var(--text-ui)', lineHeight: 1.5 },
   glass: { backgroundColor: { default: 'transparent', '@media (prefers-reduced-transparency: reduce)': theme.sidebar, '@media (prefers-contrast: more)': theme.sidebar } },
-  glassSidebar: (color: string) => ({ backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': theme.sidebar, '@media (prefers-contrast: more)': theme.sidebar } }),
-  opacityControl: { display: 'flex', alignItems: 'center', gap: 8, width: 224 },
+  glassSidebar: (opacity: number) => ({ backgroundColor: { default: `rgba(30,57,50,${opacity / 100})`, '@media (prefers-reduced-transparency: reduce)': 'var(--color-house)', '@media (prefers-contrast: more)': 'var(--color-house)' } }),
+  opacityControl: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', width: 224 },
   opacityRange: { appearance: 'auto', accentColor: theme.accent, height: 28, minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0, margin: 0 },
-  opacityValue: { width: 40, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontSize: '.8125rem', color: theme.secondary },
+  opacityValue: { width: 40, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontSize: 'var(--text-ui)', color: theme.secondary },
   disabledText: { color: theme.disabledText },
-  pathLabel: { fontSize: '.8125rem', lineHeight: '18px', fontWeight: 400 },
-  backgroundTabs: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))', width: 224, height: 28 },
-  backgroundTab: { minHeight: 22, paddingBlock: 1, paddingInline: 8, borderRadius: 4, lineHeight: '18px' },
-  pathGroup: { display: 'flex', flexDirection: 'column', gap: 8 },
+  pathLabel: { fontSize: 'var(--text-ui)', lineHeight: 1.5, fontWeight: 400 },
+  backgroundTabs: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))', width: 224, minHeight: 32, padding: 2 },
+  backgroundTab: { minHeight: 26, paddingBlock: 'var(--space-1)', paddingInline: 'var(--space-1)', borderRadius: 'var(--radius-pill)', lineHeight: 1.2 },
+  pathGroup: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
   body: { display: 'flex', height: '100%', minHeight: 0 },
-  sidebar: { display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0, width: 156, paddingBlock: 16, paddingInline: 8, backgroundColor: theme.sidebar, borderRightWidth: 1, borderRightStyle: 'solid', borderRightColor: theme.separator, overflowY: 'auto' },
-  navigation: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 8, width: '100%', minHeight: 32, paddingBlock: 7, paddingInline: 8, textAlign: 'left', fontSize: '.8125rem', fontWeight: 500, color: theme.text, borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent', borderRadius: 6, backgroundColor: { default: 'transparent', ':hover': theme.controlHover, ':active': theme.controlPressed } },
-  navigationSelected: { backgroundColor: theme.accentTint, color: theme.accent },
-  panel: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, overflowY: 'auto', padding: 24, backgroundColor: theme.canvas },
+  sidebar: { display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0, width: 156, paddingBlock: 'var(--space-3)', paddingInline: 'var(--space-2)', backgroundColor: 'var(--color-house)', borderRightWidth: 1, borderRightStyle: 'solid', borderRightColor: theme.separator, overflowY: 'auto' },
+  navigation: {
+    display: 'flex', flexShrink: 0, alignItems: 'center', gap: 'var(--space-2)', width: '100%', minHeight: 32, paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-2)', lineHeight: 1.2,
+    textAlign: 'left', fontSize: 'var(--text-ui)', fontWeight: 500, color: '#ffffff', outlineColor: '#ffffff',
+    borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent', borderRadius: 'var(--radius-pill)',
+    backgroundColor: { default: 'transparent', ':hover': 'var(--color-uplift)', ':active': 'var(--color-brand)' },
+    transform: { default: 'none', ':active': { default: 'scale(.95)', '@media (prefers-reduced-motion: reduce)': 'none' } },
+  },
+  glassNavigation: { backgroundColor: { default: 'rgba(30,57,50,.84)', ':hover': 'var(--color-uplift)', ':active': 'var(--color-brand)' } },
+  navigationSelected: { backgroundColor: { default: 'var(--color-mint)', ':hover': '#e1f2ec', ':active': '#bbdcd0' }, color: 'var(--color-house)', fontWeight: 600 },
+  panel: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, overflowY: 'auto', padding: 'var(--space-4)', backgroundColor: theme.canvas },
   fieldset: { borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent', margin: 0, minWidth: 0 },
-  resize: { display: 'flex', flexDirection: 'column', gap: 12, padding: 0 },
-  dimensions: { display: 'flex', flexDirection: 'column', gap: 12 }, dimension: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 224px', alignItems: 'center', gap: 16, fontSize: '.8125rem', color: { default: theme.text, ':has(:disabled)': theme.disabledText }, lineHeight: '18px' }, number: { width: 104, justifySelf: 'end', fontVariantNumeric: 'tabular-nums' },
+  resize: { display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', padding: 0 },
+  dimensions: { display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }, dimension: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 224px', alignItems: 'center', gap: 'var(--space-3)', fontSize: 'var(--text-ui)', color: { default: theme.text, ':has(:disabled)': theme.disabledText }, lineHeight: 1.5 }, number: { width: 104, justifySelf: 'end', fontVariantNumeric: 'tabular-nums' },
   toggle: { appearance: 'none', position: 'relative', flexShrink: 0, width: 32, height: 18, borderRadius: 18, backgroundColor: theme.border, cursor: 'default', margin: 0, justifySelf: 'end', '::after': { content: '""', position: 'absolute', top: 2, left: 2, height: 14, width: 14, borderRadius: '50%', backgroundColor: '#ffffff', transform: 'translateX(0)' } },
   checked: { backgroundColor: theme.accent, '::after': { transform: 'translateX(14px)' } },
-  qualityGroup: { paddingBlock: 0 }, qualityHeading: { fontSize: '.8125rem', fontWeight: 600, marginBottom: 16, padding: 0 },
-  qualityTabs: { display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 2, padding: 2, borderWidth: 1, borderStyle: 'solid', borderColor: theme.separator, borderRadius: 6, backgroundColor: theme.segmentTrack },
-  qualityTab: { position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingBlock: 4, paddingInline: 8, borderRadius: 5, color: theme.secondary, fontSize: '.75rem', fontWeight: 500, lineHeight: 1.35, textAlign: 'center', cursor: 'default', backgroundColor: { default: 'transparent', ':hover': theme.controlHover, ':active': theme.controlPressed }, outlineStyle: { default: 'none', ':focus-within': 'solid' }, outlineWidth: 3, outlineColor: theme.focus, outlineOffset: 1 },
-  resizeModes: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))', minHeight: 32 }, qualitySelected: { color: theme.selectionText, backgroundColor: theme.selection, boxShadow: '0 1px 3px rgba(0,0,0,.12)' },
+  qualityGroup: { paddingBlock: 0 }, qualityHeading: { color: theme.accent, fontSize: 'var(--text-body)', fontWeight: 600, marginBottom: 'var(--space-3)', padding: 0 },
+  qualityTabs: { display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 'var(--space-1)', padding: 'var(--space-1)', borderWidth: 1, borderStyle: 'solid', borderColor: theme.separator, borderRadius: 'var(--radius-pill)', backgroundColor: theme.segmentTrack },
+  qualityTab: { position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingBlock: 'var(--space-1)', paddingInline: 'var(--space-2)', borderRadius: 'var(--radius-pill)', color: theme.secondary, fontSize: 'var(--text-ui)', fontWeight: 500, lineHeight: 1.2, textWrap: 'balance', textAlign: 'center', cursor: 'default', backgroundColor: { default: 'transparent', ':hover': theme.controlHover, ':active': theme.controlPressed }, outlineStyle: { default: 'none', ':focus-within': 'solid' }, outlineWidth: 3, outlineColor: theme.focus, outlineOffset: 1 },
+  resizeModes: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))', minHeight: 32 }, qualitySelected: { color: theme.primaryText, backgroundColor: { default: theme.accent, ':hover': theme.accentHover, ':active': theme.accentPressed }, boxShadow: '0 1px 3px rgba(0,0,0,.14)' },
   disabledSegment: { color: theme.disabledText, cursor: 'default', boxShadow: 'none', backgroundColor: { default: 'transparent', ':hover': 'transparent', ':active': 'transparent' } },
   disabledSelected: { color: theme.disabledText, boxShadow: 'none', backgroundColor: { default: theme.disabledSelection, ':hover': theme.disabledSelection, ':active': theme.disabledSelection } },
   qualityInput: { position: 'absolute', inset: 0, opacity: 0, width: '100%', height: '100%', margin: 0, cursor: 'default' },
-  note: { fontSize: '.75rem', color: theme.secondary, lineHeight: 1.5, margin: 0 }, credentialStatus: { fontSize: '.75rem', color: theme.secondary, marginTop: 4, marginBottom: 0 },
-  notificationActions: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
-  credentialField: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 224px', alignItems: 'center', gap: 16, fontSize: '.8125rem', color: { default: theme.text, ':has(:disabled)': theme.disabledText } }, credentialInput: { width: 224, maxWidth: '100%' }, saveS3: { alignSelf: 'flex-end' },
+  note: { fontSize: 'var(--text-caption)', color: theme.secondary, lineHeight: 1.5, margin: 0 }, credentialStatus: { fontSize: 'var(--text-caption)', color: theme.secondary, marginTop: 'var(--space-1)', marginBottom: 0 },
+  notificationActions: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 'var(--space-2)' },
+  credentialField: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 224px', alignItems: 'center', gap: 'var(--space-3)', fontSize: 'var(--text-ui)', color: { default: theme.text, ':has(:disabled)': theme.disabledText } }, credentialInput: { width: 224, maxWidth: '100%' }, saveS3: { alignSelf: 'flex-end' },
 });
