@@ -17,11 +17,21 @@ NSColor *ComponentColor(NSString *key) {
     return Hex([colors[key] unsignedIntValue]);
 }
 
+@interface TASettingsBackdrop : NSView
+@end
+@implementation TASettingsBackdrop
+- (void)mouseDown:(NSEvent *)event {
+    NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    if (!NSPointInRect(point,self.subviews.lastObject.frame)) [(Tiny *)NSApp.delegate closeSettings];
+}
+- (BOOL)mouseDownCanMoveWindow { return NO; }
+@end
+
 @interface TAForm : NSView
 @end
 @implementation TAForm
 - (BOOL)isFlipped { return YES; }
-- (void)cancelOperation:(id)sender { [self.window performClose:sender]; }
+- (void)cancelOperation:(id)sender { [(Tiny *)NSApp.delegate closeSettings]; }
 @end
 
 // A single native hit target keeps keyboard and VoiceOver activation on the whole row.
@@ -51,7 +61,7 @@ NSColor *ComponentColor(NSString *key) {
     NSColor *muted = ComponentColor(@"muted");
     NSColor *background = self.surface;
     if (fill) background = ComponentColor(@[@"",@"raised",@"hover",@"selected"][fill]);
-    [background setFill];
+    [(tab && !fill ? NSColor.clearColor : background) setFill];
     if (tab) [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:TAControlRadius yRadius:TAControlRadius] fill];
     else NSRectFill(self.bounds);
     if (!tab) {
@@ -195,9 +205,13 @@ static BOOL confirm(NSString *prompt, NSString *action) {
 
 static NSString *eventTime(id value, BOOL compact) {
     if (![value isKindOfClass:NSString.class]) return @"";
-    NSISO8601DateFormatter *formatter = [NSISO8601DateFormatter new];
-    formatter.formatOptions |= NSISO8601DateFormatWithFractionalSeconds;
-    NSDate *date = [formatter dateFromString:value] ?: [[NSISO8601DateFormatter new] dateFromString:value];
+    static NSISO8601DateFormatter *fractional, *seconds;
+    if (!fractional) {
+        fractional = [NSISO8601DateFormatter new];
+        fractional.formatOptions |= NSISO8601DateFormatWithFractionalSeconds;
+        seconds = [NSISO8601DateFormatter new];
+    }
+    NSDate *date = [fractional dateFromString:value] ?: [seconds dateFromString:value];
     return date ? [NSDateFormatter localizedStringFromDate:date dateStyle:NSDateFormatterShortStyle timeStyle:compact ? NSDateFormatterShortStyle : NSDateFormatterMediumStyle] : value;
 }
 
@@ -255,28 +269,184 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     return y;
 }
 
+enum { TAHistoryPage = 50, TAHistoryRow = 44 };
+
+// The document has one variable-height disclosure. All other rows are positioned
+// arithmetically, so a scroll never needs to measure or format offscreen entries.
+@interface TAHistoryList : TAForm
+@property(weak) Tiny *app;
+@property NSArray<NSDictionary *> *events;
+@property NSUInteger count, expanded;
+@property TAForm *panel;
+@property NSMutableDictionary<NSNumber *,TARowButton *> *rows;
+@end
+
+@implementation TAHistoryList
+- (NSUInteger)indexForID:(NSString *)eventID {
+    if (eventID) for (NSUInteger i=0; i<self.count; i++)
+        if ([self.events[i][@"id"] isEqual:eventID]) return i;
+    return NSNotFound;
+}
+- (CGFloat)top:(NSUInteger)i {
+    return i*TAHistoryRow + (i > self.expanded ? NSHeight(self.panel.frame) : 0);
+}
+- (NSUInteger)indexAt:(CGFloat)y {
+    if (self.panel && y >= NSMinY(self.panel.frame)) {
+        if (y < NSMaxY(self.panel.frame)) return self.expanded;
+        y -= NSHeight(self.panel.frame);
+    }
+    return MIN(self.count-1,(NSUInteger)(MAX(0,y)/TAHistoryRow));
+}
+- (CGFloat)anchoredOffset:(CGFloat)y from:(TAHistoryList *)old {
+    NSUInteger prior = [old indexAt:y];
+    NSUInteger current = [self indexForID:old.events[prior][@"id"]];
+    return current == NSNotFound ? y : [self top:current] + y - [old top:prior];
+}
+- (void)configure:(Tiny *)app events:(NSArray *)events {
+    self.identifier = @"historyList";
+    self.wantsLayer = YES;
+    self.layer.masksToBounds = YES;
+    self.layer.cornerRadius = TACardRadius;
+    self.layer.borderWidth = 1;
+    self.layer.borderColor = ComponentColor(@"line").CGColor;
+    self.app = app;
+    self.events = events;
+    self.count = MIN(app.historyLimit,events.count);
+    self.rows = [NSMutableDictionary dictionary];
+    self.expanded = [self indexForID:app.expandedHistoryID];
+    CGFloat width = NSWidth(self.bounds);
+    if (self.expanded != NSNotFound) {
+        NSDictionary *event = events[self.expanded];
+        TAForm *panel = [[TAForm alloc] initWithFrame:NSMakeRect(0,(self.expanded+1)*TAHistoryRow,width,0)];
+        panel.identifier = [@"historyDetail." stringByAppendingString:event[@"id"]];
+        panel.wantsLayer = YES;
+        panel.layer.backgroundColor = ComponentColor(@"surface").CGColor;
+        panel.layer.cornerRadius = TAControlRadius;
+        NSString *source = [event[@"file"] isKindOfClass:NSString.class] ? event[@"file"] : nil;
+        NSString *output = [event[@"outputPath"] isKindOfClass:NSString.class] ? event[@"outputPath"] : nil;
+        NSString *error = [event[@"error"] isKindOfClass:NSString.class] ? event[@"error"] : nil;
+        NSString *action = Tr([@"history.action." stringByAppendingString:event[@"action"]]);
+        double cols[3];
+        CGFloat dy = 8;
+        if (source.length && ([event[@"action"] isEqual:@"watchStarted"] || !ta_table(width,cols,3) ||
+            [action sizeWithAttributes:@{NSFontAttributeName:TAFont(13,NSFontWeightRegular)}].width > cols[2]-cols[1]-20))
+            dy = historyField(panel,@"history.status",action,dy);
+        if (!source.length) dy = historyField(panel,@"history.time",stamp(event[@"timestamp"]),dy);
+        if (source.length) dy = historyField(panel,@"history.source",source,dy);
+        if (output.length) dy = historyField(panel,@"history.output",output,dy);
+        if ([event[@"originalBytes"] isKindOfClass:NSNumber.class] && [event[@"outputBytes"] isKindOfClass:NSNumber.class])
+            dy = historyField(panel,@"history.size",[NSString stringWithFormat:@"%@ → %@",TASize([event[@"originalBytes"] longLongValue]),TASize([event[@"outputBytes"] longLongValue])],dy);
+        if (error.length) dy = detail(panel,Tr(error),dy,YES);
+        [panel setFrameSize:NSMakeSize(width,dy+6)];
+        self.panel = panel;
+        [self addSubview:panel];
+    }
+    [self setFrameSize:NSMakeSize(width,[self top:self.count])];
+}
+- (void)updateRows:(NSNotification *)note {
+    NSRect viewport = NSInsetRect(self.visibleRect,0,-2*TAHistoryRow);
+    NSUInteger first = [self indexAt:NSMinY(viewport)], last = [self indexAt:NSMaxY(viewport)];
+    for (NSNumber *key in self.rows.allKeys) {
+        if (key.unsignedIntegerValue >= first && key.unsignedIntegerValue <= last) continue;
+        [self.rows[key] removeFromSuperview];
+        [self.rows removeObjectForKey:key];
+    }
+    for (NSUInteger i=first; i<=last; i++) {
+        if (self.rows[@(i)]) continue;
+        NSDictionary *event = self.events[i];
+        NSString *action = Tr([@"history.action." stringByAppendingString:event[@"action"]]);
+        NSString *name = [event[@"file"] isKindOfClass:NSString.class] ? [event[@"file"] lastPathComponent] : nil;
+        BOOL expanded = i == self.expanded;
+        TARowButton *row = rowButton(self.app,name.length ? name : action,
+            [@"history." stringByAppendingString:event[@"id"]],expanded ? @"chevron.down" : @"chevron.right",expanded,
+            ComponentColor(@"ink"),ComponentColor(@"surface"));
+        row.activity = name.length ? ([event[@"action"] isEqual:@"watchStarted"] ? Tr(@"history.watchStarted") : action) : nil;
+        row.timeText = eventTime(event[@"timestamp"],YES);
+        row.contentTintColor = [event[@"action"] localizedCaseInsensitiveContainsString:@"failed"] ? ComponentColor(@"primary") :
+            [event[@"action"] isEqual:@"compressed"] ? ComponentColor(@"ink") : ComponentColor(@"muted");
+        row.accessibilityExpanded = expanded;
+        row.accessibilityLabel = row.toolTip = [NSString stringWithFormat:@"%@  %@  %@",name ?: @"",action,stamp(event[@"timestamp"])];
+        self.rows[@(i)] = row;
+        place(self,row,0,[self top:i],NSWidth(self.bounds),TAHistoryRow);
+    }
+}
+- (void)viewDidMoveToWindow {
+    [super viewDidMoveToWindow];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center removeObserver:self name:NSViewBoundsDidChangeNotification object:nil];
+    if (!self.window) return;
+    NSClipView *clip = self.enclosingScrollView.contentView;
+    clip.postsBoundsChangedNotifications = YES;
+    [center addObserver:self selector:@selector(updateRows:) name:NSViewBoundsDidChangeNotification object:clip];
+    [self updateRows:nil];
+}
+- (void)reveal:(NSString *)eventID {
+    NSUInteger i = [self indexForID:eventID];
+    if (i == NSNotFound) return;
+    CGFloat height = MIN([self top:i+1]-[self top:i],NSHeight(self.enclosingScrollView.contentView.bounds));
+    [self scrollRectToVisible:NSMakeRect(0,[self top:i],NSWidth(self.bounds),height)];
+    [self updateRows:nil];
+    [self.window makeFirstResponder:self.rows[@(i)]];
+}
+@end
+
 @implementation Tiny (Settings)
+
+- (void)openSettings {
+    [self show];
+    if (!self.preferences) {
+        [self.window makeFirstResponder:nil];
+        NSView *host = self.window.contentView;
+        for (NSView *view in host.subviews) view.hidden = YES;
+        TASettingsBackdrop *shade = [[TASettingsBackdrop alloc] initWithFrame:host.bounds];
+        shade.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        shade.wantsLayer = YES;
+        shade.layer.backgroundColor = ComponentColor(@"canvas").CGColor;
+        [host addSubview:shade];
+        self.preferences = [TAForm new];
+        [shade addSubview:self.preferences];
+        self.historyLimit = TAHistoryPage;
+        [self updateHeader:self.window];
+    }
+    [self settingsView];
+}
+
+- (void)closeSettings {
+    if (!self.preferences) return;
+    [self.window makeFirstResponder:nil];
+    [self.preferences.superview removeFromSuperview];
+    self.preferences = nil;
+    self.expandedHistoryID = nil;
+    [self.secrets removeAllObjects];
+    [self render];
+    [self.window makeFirstResponder:self.window.contentView];
+}
+
 
 - (void)visitPane:(NSString *)pane {
     if ([self.pane isEqual:pane]) return;
-    [self.preferences makeFirstResponder:nil];
+    [self.window makeFirstResponder:nil];
     [self.secrets removeAllObjects];
+    self.expandedHistoryID = nil;
+    self.historyLimit = TAHistoryPage;
     self.pane = pane;
 }
 
 - (void)settingsView {
-    NSWindow *window = self.preferences;
-    if (!window) return;
-    window.contentMinSize = NSMakeSize(760,500);
-    window.title = Tr(@"settings.heading");
+    NSView *old = self.preferences;
+    if (!old) return;
+    NSWindow *window = self.window;
     if (!self.pane) self.pane = @"images";
-    NSView *old = window.contentView;
+    NSRect area = NSInsetRect(window.contentLayoutRect,16,14);
+    NSSize size = NSMakeSize(MIN(1040,NSWidth(area)),MIN(820,NSHeight(area)));
+    NSRect frame = NSMakeRect(floor(NSMidX(area)-size.width/2),floor(NSMidY(area)-size.height/2),size.width,size.height);
+    old.frame = frame;
     NSScrollView *previous = [old.subviews.lastObject isKindOfClass:NSScrollView.class] ? (id)old.subviews.lastObject : nil;
     CGFloat offset = [old.identifier isEqual:self.pane] ? previous.contentView.bounds.origin.y : 0;
     BOOL editing = [old.identifier isEqual:self.pane] && [window.firstResponder isKindOfClass:NSTextView.class];
-    [self updateHeader:window];
-    NSSize size = old.bounds.size;
-    TAForm *root = [[TAForm alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)];
+    TAForm *root = [[TAForm alloc] initWithFrame:frame];
+    root.accessibilityRole = NSAccessibilityGroupRole;
+    root.accessibilityLabel = Tr(@"settings.heading");
     root.identifier = self.pane;
     root.wantsLayer = YES;
     BOOL images = [self.pane isEqual:@"images"];
@@ -286,7 +456,12 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     NSColor *ink = ComponentColor(@"ink");
     NSColor *hairline = ComponentColor(@"line");
     root.layer.backgroundColor = canvas.CGColor;
-    CGFloat sidebarWidth = 178;
+    root.layer.cornerRadius = TADropRadius;
+    root.layer.masksToBounds = YES;
+    root.layer.borderWidth = 1;
+    root.layer.borderColor = ComponentColor(@"hover").CGColor;
+    CGFloat sidebarWidth = 178, headerHeight = 52;
+    CGFloat viewport = size.height-headerHeight;
     NSView *background = plate(root,NSMakeRect(0,0,sidebarWidth-1,size.height),0,surface);
     background.identifier = @"settings.sidebar";
     background.autoresizingMask = NSViewHeightSizable;
@@ -296,38 +471,50 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     if (length > sizeof nav) return;
     NSString *sidebar = [[NSString alloc] initWithBytes:nav length:length encoding:NSUTF8StringEncoding];
     NSString *pageTitle = nil;
-    CGFloat top = 18;
+    CGFloat top = 12;
     for (NSString *item in [sidebar componentsSeparatedByString:@"\n"]) {
         NSArray *parts = [item componentsSeparatedByString:@"|"];
         if (parts.count != 3) continue;
         BOOL selected = [self.pane isEqual:parts[0]];
         if (selected) pageTitle = Tr(parts[1]);
         TARowButton *button = rowButton(self,Tr(parts[1]),[@"pane." stringByAppendingString:parts[0]],
-            parts[2],selected,ink,surface);
+            parts[2],selected,selected ? ink : ComponentColor(@"muted"),surface);
         button.accessibilitySelected = selected;
         place(root,button,10,top,157,36);
         top += 44;
     }
+    if (!pageTitle) return;
+    NSTextField *prefix = Label([Tr(@"settings.heading") stringByAppendingString:@"  /  "],14,NO);
+    prefix.textColor = ComponentColor(@"muted");
+    CGFloat start = sidebarWidth+24;
+    place(root,prefix,start,16,NSWidth(prefix.frame),22);
+    place(root,Label(pageTitle,14,YES),NSMaxX(prefix.frame),16,size.width-NSMaxX(prefix.frame)-62,22);
+    NSButton *close = settingButton(self,@"",@"closeSettings");
+    close.bordered = NO;
+    close.image = [NSImage imageWithSystemSymbolName:@"xmark" accessibilityDescription:Tr(@"common.close")];
+    close.imagePosition = NSImageOnly;
+    close.toolTip = close.accessibilityLabel = Tr(@"common.close");
+    close.keyEquivalent = @"\e";
+    close.keyEquivalentModifierMask = 0;
+    close.autoresizingMask = NSViewMinXMargin;
+    place(root,close,size.width-44,10,32,32);
+    plate(root,NSMakeRect(sidebarWidth,headerHeight-1,size.width-sidebarWidth,1),0,hairline).autoresizingMask = NSViewWidthSizable;
     NSScrollView *scroll = [NSScrollView new];
     scroll.hasVerticalScroller = YES;
     scroll.autohidesScrollers = YES;
     scroll.scrollerStyle = NSScrollerStyleOverlay;
     scroll.drawsBackground = NO;
     scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    place(root,scroll,sidebarWidth,0,size.width-sidebarWidth,size.height);
+    scroll.frame = NSMakeRect(sidebarWidth,headerHeight,size.width-sidebarWidth,viewport);
     CGFloat width = scroll.contentSize.width;
     TAForm *form = [[TAForm alloc] initWithFrame:NSMakeRect(0,0,width,0)];
     form.autoresizingMask = NSViewWidthSizable;
     CGFloat y = 20, x = MIN(222,width*.39), room = width-x-24;
-    if (!pageTitle) return;
     NSView *card = nil;
     if (images) {
         y = 24;
-        room = 224;
+        room = MIN(224,floor(width*.42));
         x = width-40-room;
-    } else {
-        place(form,Label(pageTitle,22,YES),24,y,width-48,30);
-        y += 42;
     }
     uint8_t buffer[16384];
     NSData *section=[self.pane dataUsingEncoding:NSUTF8StringEncoding];
@@ -350,20 +537,28 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             ComponentColor(@"line");
         if ([kind isEqual:@"segments"]) {
             NSArray *choices = [parts[4] componentsSeparatedByString:@","];
-            NSUInteger columns = width < 720 ? 2 : choices.count;
-            CGFloat rowsHeight = 48 * ((choices.count+columns-1)/columns);
-            NSView *group = plate(form,NSMakeRect(24,y,width-48,74+rowsHeight),TACardRadius,surface);
+            CGFloat inset = 16, trackX = 24+inset, trackY = y+50, edge = 8;
+            CGFloat available = width-2*(trackX+edge);
+            NSUInteger columns = available >= 160*choices.count ? choices.count : 2;
+            CGFloat cell = available/columns;
+            CGFloat buttonHeight = 36;
+            for (NSString *choice in choices) {
+                NSString *label = Tr([choice componentsSeparatedByString:@":"][1]);
+                if ([label sizeWithAttributes:@{NSFontAttributeName:TAFont(TABodySize,NSFontWeightSemibold)}].width > cell-10)
+                    buttonHeight = 46;
+            }
+            CGFloat trackHeight = 2*edge + buttonHeight*((choices.count+columns-1)/columns);
+            NSView *group = plate(form,NSMakeRect(24,y,width-48,trackY-y+trackHeight+inset),TACardRadius,surface);
             group.layer.borderColor = stroke.CGColor;
             group.layer.borderWidth = 1;
-            heading(form,title,y,ink);
-            NSView *track = plate(form,NSMakeRect(40,y+50,width-80,rowsHeight+8),TACardRadius,canvas);
+            place(form,Label(title,16,YES),trackX-2,y+inset,width-2*trackX,24);
+            NSView *track = plate(form,NSMakeRect(trackX,trackY,width-2*trackX,trackHeight),TAControlRadius+edge,canvas);
             track.layer.borderWidth = 1;
             track.layer.borderColor = stroke.CGColor;
-            CGFloat cell = (width-88)/columns;
             for (NSUInteger i=0; i<choices.count; i++) {
                 NSArray *pair=[choices[i] componentsSeparatedByString:@":"];
                 BOOL fast = [pair[0] isEqual:@"speed"];
-                CGFloat left = 44+cell*(i%columns), top = y+54+48*(i/columns);
+                CGFloat left = trackX+edge+cell*(i%columns), top = trackY+edge+buttonHeight*(i/columns);
                 NSButton *button=settingButton(self,Tr(pair[1]),[@"quality." stringByAppendingString:pair[0]]);
                 button.tag=fast ? 80 : [pair[0] integerValue];
                 button.bordered=NO;
@@ -371,15 +566,15 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
                 button.font=TAFont(TABodySize,active ? NSFontWeightSemibold : NSFontWeightMedium);
                 button.cell.wraps=YES;
                 if (active) {
-                    NSView *selection = plate(form,NSMakeRect(left,top,cell,48),TAControlRadius,ComponentColor(@"selected"));
+                    NSView *selection = plate(form,NSMakeRect(left,top,cell,buttonHeight),TAControlRadius,ComponentColor(@"selected"));
                     selection.layer.borderColor = [accent colorWithAlphaComponent:.5].CGColor;
                     selection.layer.borderWidth = 1;
                 }
                 button.contentTintColor=active ? ink : ComponentColor(@"muted");
                 button.accessibilityValue=active?@YES:@NO;
-                place(form,button,left+4,top,cell-8,48);
+                place(form,button,left+2,top,cell-4,buttonHeight);
             }
-            y+=90+rowsHeight;
+            y = NSMaxY(group.frame)+16;
             continue;
         }
         if (images && ([key isEqual:@"overwrite"] || [key isEqual:@"presets"] || [key isEqual:@"resizeEnabled"])) {
@@ -408,7 +603,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
                 b.contentTintColor = ComponentColor(@"muted");
                 [b sizeToFit];
                 b.enabled = [self.queue[@"history"] count] > 0;
-                place(form,b,width-36-NSWidth(b.frame),20,NSWidth(b.frame)+12,28);
+                place(root,b,size.width-64-NSWidth(b.frame),12,NSWidth(b.frame)+12,28);
                 continue;
             }
             place(form,b,x,y,MIN(b.frame.size.width+12,room),28);
@@ -524,44 +719,28 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             }
             y += 32;
         }
-        for (NSDictionary *event in self.queue[@"history"]) {
-            NSString *action = Tr([@"history.action." stringByAppendingString:event[@"action"]]);
-            NSString *source = [event[@"file"] isKindOfClass:NSString.class] ? event[@"file"] : nil;
-            NSString *name = source.lastPathComponent;
-            BOOL expanded = [self.expandedHistoryID isEqual:event[@"id"]];
-            TARowButton *row = rowButton(self,name.length ? name : action,
-                [@"history." stringByAppendingString:event[@"id"]],expanded ? @"chevron.down" : @"chevron.right",expanded,ink,surface);
-            row.activity = name.length ? ([event[@"action"] isEqual:@"watchStarted"] ? Tr(@"history.watchStarted") : action) : nil;
-            row.timeText = eventTime(event[@"timestamp"],YES);
-            row.contentTintColor = [event[@"action"] localizedCaseInsensitiveContainsString:@"failed"] ? ComponentColor(@"primary") : [event[@"action"] isEqual:@"compressed"] ? ink : ComponentColor(@"muted");
-            row.accessibilityExpanded = expanded;
-            row.accessibilityLabel = row.toolTip = [NSString stringWithFormat:@"%@  %@  %@",name ?: @"",action,stamp(event[@"timestamp"])];
-            place(form,row,24,y,width-48,44);
-            y += 44;
-            if (!expanded) continue;
-            TAForm *panel = [[TAForm alloc] initWithFrame:NSMakeRect(24,y,width-48,0)];
-            panel.identifier = [@"historyDetail." stringByAppendingString:event[@"id"]];
-            [form addSubview:panel];
-            panel.wantsLayer = YES;
-            panel.layer.backgroundColor = surface.CGColor;
-            CGFloat dy = 8;
-            if (name.length && (![action isEqual:row.activity] || [action sizeWithAttributes:@{NSFontAttributeName:TAFont(13,NSFontWeightRegular)}].width > cols[2]-cols[1]-20))
-                dy = historyField(panel,@"history.status",action,dy);
-            if (!source.length) dy = historyField(panel,@"history.time",stamp(event[@"timestamp"]),dy);
-            if (source.length) dy = historyField(panel,@"history.source",source,dy);
-            NSString *output = [event[@"outputPath"] isKindOfClass:NSString.class] ? event[@"outputPath"] : nil;
-            if (output.length) dy = historyField(panel,@"history.output",output,dy);
-            if ([event[@"originalBytes"] isKindOfClass:NSNumber.class] && [event[@"outputBytes"] isKindOfClass:NSNumber.class])
-                dy = historyField(panel,@"history.size",[NSString stringWithFormat:@"%@ → %@",TASize([event[@"originalBytes"] longLongValue]),TASize([event[@"outputBytes"] longLongValue])],dy);
-            NSString *error = [event[@"error"] isKindOfClass:NSString.class] ? event[@"error"] : nil;
-            if (error.length) dy = detail(panel,Tr(error),dy,YES);
-            [panel setFrameSize:NSMakeSize(width-48,dy+6)];
-            y += dy+6;
+        NSArray *events = self.queue[@"history"];
+        if (events.count) {
+            TAHistoryList *list = [[TAHistoryList alloc] initWithFrame:NSMakeRect(24,y,width-48,0)];
+            [list configure:self events:events];
+            [form addSubview:list];
+            for (NSView *view in [previous.documentView subviews]) {
+                if ([view isKindOfClass:TAHistoryList.class] && offset > y) {
+                    offset = y + [list anchoredOffset:offset-NSMinY(view.frame) from:(TAHistoryList *)view];
+                    break;
+                }
+            }
+            y += NSHeight(list.frame);
+            if (list.count < events.count) {
+                NSButton *more = settingButton(self,Tr(@"history.loadMore"),@"loadMoreHistory");
+                place(form,more,(width-180)/2,y+12,180,32);
+                y += 48;
+            }
         }
     }
-    form.frame = NSMakeRect(0,0,width,MAX(size.height,y+20));
+    form.frame = NSMakeRect(0,0,width,MAX(viewport,y+20));
     // Preserve the native field editor, including any uncommitted text or IME selection.
-    if (editing && previous) {
+    if (editing && previous && ![self.pane isEqual:@"history"]) {
         NSView *live = previous.documentView;
         NSArray<NSView *> *views = live.subviews;
         NSArray<NSView *> *layout = form.subviews;
@@ -571,9 +750,11 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         }
         return;
     }
+    [root addSubview:scroll];
     scroll.documentView = form;
-    window.contentView = root;
-    [form scrollPoint:NSMakePoint(0,MIN(offset,form.bounds.size.height-size.height))];
+    [old.superview replaceSubview:old with:root];
+    self.preferences = root;
+    [form scrollPoint:NSMakePoint(0,MIN(offset,form.bounds.size.height-viewport))];
 }
 
 - (void)controlTextDidChange:(NSNotification *)note {
@@ -590,22 +771,21 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
 - (void)setting:(NSControl *)sender {
     NSString *key = sender.identifier;
     if (!key) return;
+    if ([key isEqual:@"closeSettings"]) { [self closeSettings]; return; }
+    if ([key isEqual:@"loadMoreHistory"]) {
+        self.historyLimit += TAHistoryPage;
+        [self settingsView];
+        return;
+    }
     if ([key hasPrefix:@"history."]) {
         NSString *eventID = [key substringFromIndex:@"history.".length];
         NSData *current = [self.expandedHistoryID dataUsingEncoding:NSUTF8StringEncoding] ?: NSData.data;
         NSData *clicked = [eventID dataUsingEncoding:NSUTF8StringEncoding];
         self.expandedHistoryID = ta_disclose(current.bytes,current.length,clicked.bytes,clicked.length) ? eventID : nil;
         [self settingsView];
-        NSScrollView *scroll = self.preferences.contentView.subviews.lastObject;
-        NSArray<NSView *> *items = [scroll.documentView subviews];
-        for (NSView *view in items) {
-            if (![view.identifier isEqual:key]) continue;
-            [self.preferences makeFirstResponder:view];
-            NSRect target = view.frame;
-            NSUInteger next = [items indexOfObjectIdenticalTo:view]+1;
-            if (self.expandedHistoryID && next < items.count) target = NSUnionRect(target,items[next].frame);
-            [view.superview scrollRectToVisible:target];
-            break;
+        NSScrollView *scroll = self.preferences.subviews.lastObject;
+        for (NSView *view in [scroll.documentView subviews]) {
+            if ([view isKindOfClass:TAHistoryList.class]) [(TAHistoryList *)view reveal:eventID];
         }
         return;
     }
@@ -622,7 +802,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         self.selectedPreset = [(NSPopUpButton *)sender selectedItem].representedObject;
         if (self.selectedPreset) [self.settings addEntriesFromDictionary:self.presets[self.selectedPreset]];
     } else if ([key isEqual:@"savePreset"]) {
-        [self.preferences makeFirstResponder:nil];
+        [self.window makeFirstResponder:nil];
         NSAlert *alert = [NSAlert new];
         alert.messageText = Tr(@"preset.title");
         NSTextField *name = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,260,26)];
@@ -662,7 +842,9 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     } else if ([key isEqual:@"clearHistory"]) {
         if (!confirm(@"history.clearConfirm",@"history.clearAction")) return;
         self.expandedHistoryID = nil;
+        self.historyLimit = TAHistoryPage;
         [self dispatch:@"clearHistory" values:@{}];
+        return;
     } else if ([key isEqual:@"saveS3Credentials"]) {
         id result = [self.services command:key args:self.secrets];
         if ([result isEqual:@YES]) [self.secrets removeAllObjects];
@@ -672,7 +854,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
             [alert runModal];
             return;
         }
-        [self.preferences makeFirstResponder:nil];
+        [self.window makeFirstResponder:nil];
     } else if ([sender isKindOfClass:NSButton.class] && ![sender isKindOfClass:NSPopUpButton.class] && ![sender isKindOfClass:TABloodSwitch.class]) {
         [self.services command:key args:@{@"title":Tr(@"notifications.testTitle"),@"body":Tr(@"notifications.testBody")}];
         return;

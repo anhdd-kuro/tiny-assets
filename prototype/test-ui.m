@@ -13,17 +13,18 @@ static void Capture(NSView *view, NSRect rect, NSString *name) {
     [[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
         writeToFile:[NSProcessInfo.processInfo.environment[@"TINY_ASSETS_DATA"] stringByAppendingPathComponent:name] atomically:YES];
 }
-static NSTextField *QualityField(NSWindow *window) {
-    NSView *toggle=Find(window.contentView,@"autoParallel");
+static NSTextField *QualityField(NSView *root) {
+    NSView *toggle=Find(root,@"autoParallel");
     for (NSView *view in toggle.superview.subviews)
         if ([view isKindOfClass:NSTextField.class] && [view.identifier isEqual:@"quality"]) return (NSTextField *)view;
     return nil;
 }
-static void TestSettingsResize(NSWindow *window) {
+static void TestSettingsResize(Tiny *app) {
+    NSWindow *window=app.window;
     NSRect original=window.frame;
-    NSView *toggle=Find(window.contentView,@"autoParallel");
-    CGFloat inset=NSWidth(window.contentView.bounds)-NSMaxX([toggle convertRect:toggle.bounds toView:window.contentView]);
-    NSTextField *quality=QualityField(window);
+    NSView *toggle=Find(app.preferences,@"autoParallel");
+    CGFloat inset=NSWidth(app.preferences.bounds)-NSMaxX([toggle convertRect:toggle.bounds toView:app.preferences]);
+    NSTextField *quality=QualityField(app.preferences);
     NSString *saved=quality.stringValue;
     [quality scrollRectToVisible:quality.bounds];
     [quality selectText:nil];
@@ -35,13 +36,13 @@ static void TestSettingsResize(NSWindow *window) {
         if (!pass) [window setContentSize:NSMakeSize(950,850)];
         else [window setFrame:original display:YES];
         [window displayIfNeeded];
-        NSView *root=window.contentView;
+        NSView *root=app.preferences;
         NSView *sidebar=Find(root,@"settings.sidebar");
         NSCAssert(sidebar && NSMaxY(sidebar.frame)==NSHeight(root.bounds),@"Sidebar did not fill Settings height");
         toggle=Find(root,@"autoParallel");
         CGFloat right=NSMaxX([toggle convertRect:toggle.bounds toView:root]);
         NSCAssert(fabs(NSWidth(root.bounds)-right-inset)<1,@"Settings controls lost right alignment");
-        editor=QualityField(window).currentEditor;
+        editor=QualityField(app.preferences).currentEditor;
         NSCAssert(editor && [editor.string isEqual:@"73"] && NSEqualRanges(editor.selectedRange,NSMakeRange(1,1)),
                   @"Resize interrupted quality editing");
         if (!pass) Capture(root,NSMakeRect(0,NSHeight(root.bounds)-220,NSWidth(root.bounds),220),@"settings-resize.png");
@@ -56,12 +57,13 @@ static void CaptureToolbar(NSWindow *window, NSString *name) {
     Capture(frame,NSMakeRect(0,frame.isFlipped ? 0 : NSHeight(frame.bounds)-72,NSWidth(frame.bounds),72),name);
 }
 static void TestSettingsNavigation(Tiny *app) {
-    NSWindow *window=app.preferences;
-    [Find(window.contentView,@"pane.general") performClick:nil];
+    NSWindow *window=app.window;
+    [Find(app.preferences,@"pane.general") performClick:nil];
     NSCAssert([app.pane isEqual:@"general"],@"Sidebar did not open General");
-    [Find(window.contentView,@"pane.images") performClick:nil];
+    [Find(app.preferences,@"pane.images") performClick:nil];
     NSCAssert([app.pane isEqual:@"images"],@"Sidebar did not restore Images");
-    CaptureToolbar(window,@"settings-toolbar.png");
+    [Find(app.preferences,@"closeSettings") performClick:nil];
+    NSCAssert(!app.preferences && window.visible,@"Close should dismiss only Settings");
     CaptureToolbar(app.window,@"main-toolbar.png");
     NSDictionary *queue = app.queue;
     id watch = app.settings[@"watchEnabled"];
@@ -76,19 +78,50 @@ static void TestSettingsNavigation(Tiny *app) {
     app.settings[@"watchEnabled"] = watch;
     [app updateHeader:app.window];
     NSCAssert(add.hidden && folder.hidden,@"Stale queue actions");
+    [app action:Button(@"",@"settings",app)];
+    NSCAssert(app.preferences.window==window,@"Reopened Settings escaped the main window");
     for (NSString *key in @[@"quality.speed",@"quality.80"]) {
         NSNumber *speed=@([key isEqual:@"quality.speed"]);
-        NSButton *choice=Find(window.contentView,key);
+        NSButton *choice=Find(app.preferences,key);
         NSCAssert(choice,@"Missing compression mode %@",key);
         [choice performClick:nil];
         if (speed.boolValue) {
             [window displayIfNeeded];
-            Capture(window.contentView,NSMakeRect(0,0,760,212),@"speed.png");
+            Capture(app.preferences,NSMakeRect(0,0,NSWidth(app.preferences.bounds),270),@"speed.png");
         }
         Tiny *loaded=[Tiny new];
         for (Tiny *profile in @[app,loaded])
             NSCAssert([profile.settings[@"quality"] isEqual:@80] && [profile.settings[@"speedPriority"] isEqual:speed],
                       @"Compression mode did not persist for %@",key);
+    }
+}
+static NSUInteger MountedHistoryRows(NSView *view) {
+    NSUInteger count=[view.identifier hasPrefix:@"history."] && [view isKindOfClass:NSButton.class];
+    for (NSView *child in view.subviews) count+=MountedHistoryRows(child);
+    return count;
+}
+static void TestHistoryPages(Tiny *app) {
+    for (NSUInteger last=49; ; last=MIN(last+50,129)) {
+        NSScrollView *scroll=app.preferences.subviews.lastObject;
+        NSView *document=scroll.documentView;
+        [document scrollPoint:NSMakePoint(0,MAX(0,NSHeight(document.bounds)-NSHeight(scroll.contentView.bounds)))];
+        [app.window displayIfNeeded];
+        NSString *key=[NSString stringWithFormat:@"history.%lu",last];
+        NSButton *row=Find(document,key);
+        NSCAssert(row && !Find(document,@"history.photo"),@"History did not virtualize through %@",key);
+        NSUInteger mounted=MountedHistoryRows(document);
+        printf("History: %lu loaded, %lu mounted\n",last+1,mounted);
+        NSCAssert(mounted>0 && mounted<50,@"Mounted %lu History rows",mounted);
+        NSButton *more=Find(app.preferences,@"loadMoreHistory");
+        if (last==129) {
+            NSCAssert(!more,@"No further events should be available");
+            [row performClick:nil];
+            NSCAssert(Find(app.preferences,@"historyDetail.129"),@"Last row did not expand");
+            [Find(app.preferences,key) performClick:nil];
+            break;
+        }
+        NSCAssert(more && app.historyLimit==last+1,@"Incorrect page boundary at %@",key);
+        [more performClick:nil];
     }
 }
 static void TestHistory(Tiny *app) {
@@ -102,16 +135,25 @@ static void TestHistory(Tiny *app) {
           @"file":@"/Pictures/東京.png",@"error":@"error.invalidPath"},
         @{@"id":@"watch",@"timestamp":@"2026-12-30T11:40:00Z",@"action":@"watchStarted",@"file":@"/Pictures"}
     ];
+    NSMutableArray *events=[queue[@"history"] mutableCopy];
+    for (NSUInteger i=events.count;i<130;i++) {
+        NSString *eventID=[NSString stringWithFormat:@"%lu",i];
+        [events addObject:@{@"id":eventID,@"action":@"detected",@"timestamp":@"2026-12-30T11:39:00Z",
+            @"file":[NSString stringWithFormat:@"/Pictures/%@.png",eventID]}];
+    }
+    queue[@"history"]=events;
     app.queue=queue;
-    NSWindow *window=app.preferences;
-    [Find(window.contentView,@"pane.history") performClick:nil];
-    NSButton *row=Find(window.contentView,@"history.photo");
-    NSCAssert(row && !Find(window.contentView,@"historyDetail.photo"),@"History should start collapsed");
+    NSWindow *window=app.window;
+    [Find(app.preferences,@"pane.history") performClick:nil];
+    [window displayIfNeeded];
+    NSCAssert(app.historyLimit==50 && MountedHistoryRows(app.preferences)<50,@"History should start with one virtual page");
+    NSButton *row=Find(app.preferences,@"history.photo");
+    NSCAssert(row && !Find(app.preferences,@"historyDetail.photo"),@"History should start collapsed");
     [row performClick:nil];
-    NSCAssert(Find(window.contentView,@"historyDetail.photo") && !Find(window.contentView,@"historyDetail.missing"),
+    NSCAssert(Find(app.preferences,@"historyDetail.photo") && !Find(app.preferences,@"historyDetail.missing"),
               @"Only the clicked event should expand");
     [window displayIfNeeded];
-    NSButton *tab=Find(window.contentView,@"pane.general");
+    NSButton *tab=Find(app.preferences,@"pane.general");
     [tab updateTrackingAreas];
     NSCAssert(tab.trackingAreas.count,@"Settings tab missing hover tracking");
     NSEvent *(^hover)(NSEventType) = ^NSEvent *(NSEventType type) {
@@ -120,10 +162,14 @@ static void TestHistory(Tiny *app) {
     };
     [tab mouseEntered:hover(NSEventTypeMouseEntered)];
     [window displayIfNeeded];
-    Capture(window.contentView,NSMakeRect(0,0,NSWidth(window.contentView.bounds),362),@"blood-history.png");
+    Capture(app.preferences,NSMakeRect(0,0,NSWidth(app.preferences.bounds),362),@"blood-history.png");
     [tab mouseExited:hover(NSEventTypeMouseExited)];
-    [Find(window.contentView,@"history.photo") performClick:nil];
-    NSCAssert(!Find(window.contentView,@"historyDetail.photo"),@"Second click should collapse the event");
+    [Find(app.preferences,@"history.photo") performClick:nil];
+    NSCAssert(!Find(app.preferences,@"historyDetail.photo"),@"Second click should collapse the event");
+    TestHistoryPages(app);
+    [Find(app.preferences,@"pane.general") performClick:nil];
+    [Find(app.preferences,@"pane.history") performClick:nil];
+    NSCAssert(app.historyLimit==50 && Find(app.preferences,@"history.photo"),@"History should reopen at the first page");
     app.queue=saved;
 }
 void TestUI(Tiny *app) {
@@ -153,19 +199,21 @@ void TestUI(Tiny *app) {
     [app changed];
     [app action:Button(@"",@"settings",app)];
     [app.window displayIfNeeded]; [app.preferences displayIfNeeded];
-    TestSettingsResize(app.preferences);
+    NSCAssert(app.preferences.window==app.window && [app.preferences isDescendantOf:app.window.contentView],
+              @"Settings must be an in-window modal");
+    TestSettingsResize(app);
     TestSettingsNavigation(app);
-    NSScrollView *scroll=app.preferences.contentView.subviews.lastObject;
+    NSScrollView *scroll=app.preferences.subviews.lastObject;
     [scroll.documentView scrollPoint:NSMakePoint(0,200)];
     [app.preferences displayIfNeeded];
-    Capture(app.preferences.contentView,NSMakeRect(178,0,582,290),@"blood-controls.png");
+    Capture(app.preferences,NSMakeRect(0,0,NSWidth(app.preferences.bounds),290),@"blood-controls.png");
     [scroll.documentView scrollPoint:NSZeroPoint];
-    NSButton *mode=Find(app.preferences.contentView,@"autoParallel");
+    NSButton *mode=Find(app.preferences,@"autoParallel");
     NSCAssert(mode && mode.state==NSControlStateValueOn,@"Auto should default on");
     [mode performClick:nil];
     Tiny *manual=[Tiny new];
     NSCAssert([manual.settings[@"autoParallel"] isEqual:@NO],@"Serial selection did not persist");
-    mode=Find(app.preferences.contentView,@"autoParallel");
+    mode=Find(app.preferences,@"autoParallel");
     [mode performClick:nil];
     NSCAssert([app.settings[@"autoParallel"] boolValue],@"Auto failed to re-enable");
     for (NSString *language in @[@"vi",@"ja",@"en"]) {
@@ -173,12 +221,12 @@ void TestUI(Tiny *app) {
         for (NSString *pane in @[@"images",@"general",@"automation",@"history"]) {
             app.pane=pane;
             [app settingsView];
-            NSCAssert([app.preferences.contentView.identifier isEqual:pane],@"Pane failed");
+            NSCAssert([app.preferences.identifier isEqual:pane],@"Pane failed");
         }
     }
     app.settings[@"language"]=@"vi";
     app.pane=@"general"; [app settingsView];
-    NSCAssert(!Find(app.preferences.contentView,@"theme") && !Find(app.preferences.contentView,@"backgroundStyle"),@"Obsolete appearance controls");
+    NSCAssert(!Find(app.preferences,@"theme") && !Find(app.preferences,@"backgroundStyle"),@"Obsolete appearance controls");
     NSCAssert(Mascot(app.settings) && app.tray.button.image,@"Blood mascot missing");
     [app.tray.button.window.contentView layoutSubtreeIfNeeded];
     CGFloat width=NSWidth(app.tray.button.frame);
@@ -188,8 +236,8 @@ void TestUI(Tiny *app) {
     TestHistory(app);
     app.pane=@"images"; [app settingsView];
     [app.preferences displayIfNeeded];
-    Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"blood-settings.png");
-    [Find(app.preferences.contentView,@"quality.speed") performClick:nil];
+    Capture(app.preferences,NSMakeRect(0,0,NSWidth(app.preferences.bounds),340),@"blood-settings.png");
+    [Find(app.preferences,@"quality.speed") performClick:nil];
     NSDictionary *speedPreset=Preset(app.settings);
     NSCAssert([speedPreset[@"speedPriority"] boolValue],@"Speed missing from preset");
     app.settings[@"speedPriority"]=@NO;
@@ -207,20 +255,23 @@ void TestUI(Tiny *app) {
         [NSApp stopModalWithCode:NSAlertFirstButtonReturn];
     }];
     [NSRunLoop.mainRunLoop addTimer:fill forMode:NSModalPanelRunLoopMode];
-    [app setting:Find(app.preferences.contentView,@"savePreset")];
+    [app setting:Find(app.preferences,@"savePreset")];
     NSCAssert(app.presets[@"Web"] && !app.presets[@"Web"][@"overwrite"],@"Save failed");
     app.settings[@"quality"]=@80;
     app.settings[@"overwrite"]=@NO;
     [app settingsView];
-    NSPopUpButton *presets=Find(app.preferences.contentView,@"presets");
+    NSPopUpButton *presets=Find(app.preferences,@"presets");
     [presets selectItemWithTitle:@"Web"]; [app setting:presets];
     NSCAssert([app.settings[@"quality"] integerValue]==67 && ![app.settings[@"overwrite"] boolValue],@"Preset failed");
     Tiny *loaded=[Tiny new];
     NSCAssert([loaded.selectedPreset isEqual:@"Web"] && [loaded.settings[@"theme"] isEqual:@"blood"],@"Persistence failed");
     [app.window displayIfNeeded]; [app.preferences displayIfNeeded];
-    Capture(app.window.contentView,NSMakeRect(0,612,760,68),@"toolbar.png");
+    Capture(app.preferences,NSMakeRect(0,0,NSWidth(app.preferences.bounds),340),@"presets.png");
+    [app.window performClose:nil];
+    NSCAssert(!app.preferences && app.window.visible,@"⌘W should dismiss only the modal");
+    [app.window displayIfNeeded];
+    CaptureToolbar(app.window,@"toolbar.png");
     Capture(app.window.contentView,NSMakeRect(180,170,400,275),@"drop.png");
-    Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"presets.png");
     puts("Native Settings, theme, preset and restart passed");
 }
 

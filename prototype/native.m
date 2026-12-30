@@ -114,6 +114,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
     [(Tiny *)NSApp.delegate enqueue:[urls valueForKey:@"path"] watch:NO];
 }
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+    if ([(Tiny *)NSApp.delegate preferences]) return NSDragOperationNone;
     NSTextField *prompt=(id)[self viewWithTag:701];
     prompt.stringValue=Tr(@"drop.active");
     self.layer.borderWidth=2;
@@ -122,6 +123,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 }
 - (void)draggingExited:(id<NSDraggingInfo>)sender { self.layer.borderWidth=0; [(NSTextField *)[self viewWithTag:701] setStringValue:Tr(@"drop.prompt")]; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+    if ([(Tiny *)NSApp.delegate preferences]) return NO;
     [self draggingExited:sender];
     [self acceptDrop:sender.draggingPasteboard]; return YES;
 }
@@ -130,7 +132,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 @implementation Tiny (Views)
 // Let AppKit align the window controls and both headers on the same centerline.
 - (void)installHeader:(NSWindow *)window {
-    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:window == self.window ? @"main" : @"preferences"];
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"main"];
     toolbar.delegate = self;
     toolbar.displayMode = NSToolbarDisplayModeIconOnly;
     window.toolbarStyle = NSWindowToolbarStyleUnified;
@@ -142,7 +144,6 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 }
 
 - (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
-    if ([toolbar.identifier isEqual:@"preferences"]) return @[@"heading",NSToolbarFlexibleSpaceItemIdentifier];
     return @[@"heading",NSToolbarFlexibleSpaceItemIdentifier,@"actions"];
 }
 
@@ -164,7 +165,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
         [logo.widthAnchor constraintEqualToConstant:22].active = YES;
         [logo.heightAnchor constraintEqualToConstant:22].active = YES;
         [stack addArrangedSubview:logo];
-        [stack addArrangedSubview:Label([toolbar.identifier isEqual:@"main"] ? @"Tiny Assets" : Tr(@"settings.heading"),15,YES)];
+        [stack addArrangedSubview:Label(@"Tiny Assets",15,YES)];
     } else {
         for (NSArray *spec in @[@[@"files",@"plus"],@[@"automation",@"folder"],@[@"settings",@"gearshape"]]) {
             NSButton *button = MainButton(@"",spec[0],self);
@@ -189,6 +190,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
             NSArray *labels = @[@"app.addImages",@"watch.active",@"app.settings"];
             for (NSUInteger i=0;i<labels.count;i++) {
                 NSButton *button = (NSButton *)stack.arrangedSubviews[i];
+                button.enabled = !self.preferences;
                 button.toolTip = button.accessibilityLabel = Tr(labels[i]);
                 if (i==0) button.hidden = ![self.queue[@"jobs"] count];
                 if (i==1) {
@@ -216,7 +218,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 - (void)action:(id)sender {
     NSString *key=[sender identifier];
     if ([key isEqual:@"open"]) { [self show]; return; }
-    if ([key isEqual:@"files"]) { [self choose:key]; return; }
+    if ([key isEqual:@"files"]) { if (!self.preferences) [self choose:key]; return; }
     if ([key isEqual:@"help"]) {
         NSAlert *alert=[NSAlert new];
         alert.messageText=Tr(@"help.message"); alert.informativeText=Tr(@"help.detail");
@@ -229,17 +231,8 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
         return;
     }
     if ([key isEqual:@"settings"] || [key isEqual:@"automation"]) {
-        if (!self.preferences) {
-            self.preferences=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,760,610)
-                styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
-                backing:NSBackingStoreBuffered defer:NO];
-            self.preferences.releasedWhenClosed=NO;
-            [self installHeader:self.preferences];
-            self.preferences.delegate=self;
-            [self.preferences center];
-        }
         if ([key isEqual:@"automation"]) [self visitPane:key];
-        [self settingsView]; [self.preferences makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES];
+        [self openSettings];
         return;
     }
     if ([key isEqual:@"dismiss"]) { self.notice=nil; [self render]; return; }
@@ -303,25 +296,24 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 }
 
 - (void)windowDidResignMain:(NSNotification *)note {
-    // Allow a handoff between Settings and the queue without flashing the menu bar.
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (!self.window.mainWindow && !self.preferences.mainWindow)
-            NSApp.presentationOptions &= ~NSApplicationPresentationAutoHideMenuBar;
-    });
+    NSApp.presentationOptions &= ~NSApplicationPresentationAutoHideMenuBar;
 }
-
-- (void)windowWillClose:(NSNotification *)note {
-    if (note.object==self.preferences) {
-        [self.preferences makeFirstResponder:nil];
-        self.preferences=nil;
-        [self.secrets removeAllObjects];
-    }
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+    if (!self.preferences) return YES;
+    [self closeSettings];
+    return NO;
 }
 - (void)windowDidResize:(NSNotification *)note {
-    if (note.object==self.window) [self render];
-    else if (note.object==self.preferences) [self settingsView];
+    if (self.preferences) [self settingsView];
+    else [self render];
 }
 - (void)cancelOperation:(id)sender { [NSApp.keyWindow performClose:nil]; }
+- (void)refreshCorner {
+    if (self.testing) return;
+    NSMutableDictionary *state=[self.queue mutableCopy];
+    state[@"notice"]=self.notice;
+    TASetCorner(self.settings,state,TALocale(),self.window,^(NSArray *paths){ [self enqueue:paths watch:NO]; },^{ [self show]; });
+}
 - (void)render {
     if (!self.window) {
         self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,760,680)
@@ -336,6 +328,10 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
         self.window.contentView=[[DropView alloc] initWithFrame:self.window.contentView.bounds];
         [self.window.contentView registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
         [self.window center]; self.window.delegate=self;
+    }
+    if (self.preferences) {
+        [self refreshCorner];
+        return;
     }
     DropView *root=(DropView *)self.window.contentView;
     CGFloat w=root.bounds.size.width,h=root.bounds.size.height;
@@ -390,12 +386,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
         }
     } else [self rows:card offset:offset];
     if (self.notice.length) Place(root,Button([self.notice stringByAppendingString:@"  ×"],@"dismiss",self),32,bottom+8,w-64,32);
-    if (!self.testing) {
-        NSMutableDictionary *state=[self.queue mutableCopy];
-        state[@"notice"]=self.notice;
-        TASetCorner(self.settings,state,TALocale(),self.window,^(NSArray *paths){ [self enqueue:paths watch:NO]; },^{ [self show]; });
-    }
-    if ([self.pane isEqual:@"history"] && self.preferences.visible) [self settingsView];
+    [self refreshCorner];
 }
 - (void)rows:(NSView *)card offset:(CGFloat)offset {
     NSArray *jobs=self.queue[@"jobs"];
