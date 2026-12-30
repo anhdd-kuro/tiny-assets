@@ -57,9 +57,7 @@ export function CornerDrop() {
   const failure = error || state?.notice;
   const glass = state?.settings.glassEnabled ?? false;
   const paint = backgroundPaint(state?.settings, true);
-  const shade = glass ? .45 : .35;
-  const hudImage = [`linear-gradient(rgba(12,12,12,${shade}),rgba(12,12,12,${shade}))`, ...(paint.image === 'none' ? [] : [paint.image])].join(',');
-  const islandColor = `rgba(16,17,20,${paint.hudAlpha})`;
+  const islandColor = `rgba(30,57,50,${paint.hudAlpha})`;
   const island = state?.settings.dropCorner === 'topCenter';
   const warning = !dragging && !state?.isProcessing && (!!failure || failed > 0);
   const status = dragging ? t('corner.active') : state?.isProcessing ? t('app.processing') : failed ? t('app.errorCount', { count: failed }) : failure ? t('corner.attention') : pending ? t('corner.pending', { count: pending }) : done ? t('corner.completed', { count: done }) : t('corner.drop');
@@ -67,7 +65,7 @@ export function CornerDrop() {
   const description = [failure, overwriteWarning].filter(Boolean).join(' ');
   useEffect(() => { document.title = `${APP_NAME} — ${t('corner.drop')}`; }, [t]);
 
-  return <div {...stylex.props(styles.window, originalTheme)} inert={!presented} aria-hidden={!presented} data-corner-presentation={presented ? 'visible' : 'hidden'}><button type="button" {...stylex.props(controls.focus, styles.target, styles.original, backgroundStyles.paint(hudImage, paint.color), glass && styles.glassChrome, island && styles.island(islandColor), styles.motion, presented && styles.presented, !animate && styles.instant, dragging && (island ? styles.islandTargeted : styles.targeted), warning && styles.warning, warning && island && styles.islandWarning)}
+  return <div {...stylex.props(styles.window, originalTheme)} inert={!presented} aria-hidden={!presented} data-corner-presentation={presented ? 'visible' : 'hidden'}><button type="button" {...stylex.props(controls.focus, styles.target, backgroundStyles.paint(paint.image, paint.color), glass && styles.glassChrome, island && styles.island(islandColor), styles.motion, presented && styles.presented, !animate && styles.instant, dragging && styles.targeted, warning && styles.warning)}
     aria-label={[t('corner.accessible', { status }), overwriteWarning].filter(Boolean).join(' ')} aria-description={description || undefined} title={[failure ? `${failure} ${t('corner.attentionHelp')}` : warning ? t('corner.errorHelp', { count: failed }) : t('corner.help'), overwriteWarning].filter(Boolean).join(' ')}
     onPointerDown={() => { suppressDropClick.current = false; }}
     onClick={(event) => { if (!suppressDropClick.current || event.detail === 0) void run(() => window.tinyPNG.openMain()); }}>
@@ -78,23 +76,31 @@ export function CornerDrop() {
 
 const styles = stylex.create({
   window: { height: '100%', padding: 3, userSelect: 'none' },
-  target: { height: '100%', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderStyle: 'solid', borderColor: theme.border, borderRadius: 17, paddingBlock: 9, paddingInline: 5, color: theme.text, backgroundColor: { default: theme.material, ':hover': theme.controlHover, ':active': theme.controlPressed }, backdropFilter: theme.blur },
-  original: { colorScheme: 'dark' },
-  glassChrome: { boxShadow: 'inset 0 1px rgba(255,255,255,.2)', backdropFilter: { default: 'blur(24px) saturate(160%)', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' } },
-  targeted: { borderColor: theme.accent, backgroundColor: theme.accentTint }, warning: { color: theme.danger },
-  island: (color: string) => ({ flexDirection: 'row', gap: 16, paddingBlock: 10, paddingInline: 20, borderRadius: 26, backgroundImage: 'none', color: '#ffffff', backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': '#111215', '@media (prefers-contrast: more)': '#000000', ':hover': 'rgba(28,29,33,.96)', ':active': '#292a2f' }, borderColor: { default: 'rgba(255,255,255,.2)', '@media (prefers-contrast: more)': '#ffffff' } }),
+  target: {
+    height: '100%', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-2)',
+    borderWidth: 1, borderStyle: 'solid', borderColor: theme.border, borderRadius: 'var(--radius-card)',
+    paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-1)', colorScheme: 'dark', color: '#ffffff',
+    boxShadow: { default: '0 1px 3px rgba(0,0,0,.24)', ':hover': 'inset 0 0 0 2px var(--color-mint)' },
+    scale: { default: '1', ':active': '.95', '@media (prefers-reduced-motion: reduce)': '1' },
+  },
+  glassChrome: { backdropFilter: { default: 'blur(24px) saturate(130%)', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' } },
+  targeted: { color: 'var(--color-house)', borderColor: 'var(--color-brand)', backgroundImage: 'none', backgroundColor: 'var(--color-mint)', boxShadow: 'inset 0 0 0 2px var(--color-accent)' },
+  warning: { backgroundImage: 'none', backgroundColor: 'var(--color-cream)', color: 'var(--color-error)', borderColor: 'var(--color-error)' },
+  island: (color: string) => ({
+    flexDirection: 'row', gap: 'var(--space-3)', paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-3)', borderRadius: 'var(--radius-pill)', backgroundImage: 'none',
+    backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': 'var(--color-house)', '@media (prefers-contrast: more)': '#000000', ':hover': 'var(--color-uplift)', ':active': 'var(--color-brand)' },
+  }),
   motion: {
     opacity: 0,
     filter: { default: 'blur(6px)', '@media (prefers-reduced-motion: reduce)': 'none', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' },
     transform: { default: 'translateY(-6px) scale(.96)', '@media (prefers-reduced-motion: reduce)': 'none', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' },
-    transformOrigin: 'top center', transitionProperty: { default: 'opacity, filter, transform', '@media (prefers-reduced-motion: reduce)': 'none' },
+    transformOrigin: 'top center', transitionProperty: { default: 'opacity, filter, transform, scale', '@media (prefers-reduced-motion: reduce)': 'none' },
     transitionDuration: { default: '180ms', '@media (prefers-reduced-motion: reduce)': '0s' },
     transitionTimingFunction: 'cubic-bezier(.2,.7,.2,1)',
   },
   presented: { opacity: 1, filter: 'none', transform: 'none', transitionDuration: { default: '240ms', '@media (prefers-reduced-motion: reduce)': '0s' } },
   instant: { transitionProperty: 'none', transitionDuration: '0s' },
-  islandTargeted: { borderColor: '#a9f0cb', backgroundColor: '#18342c' }, islandWarning: { color: '#ffd28a' },
-  islandIcon: { width: 44, height: 44 }, islandWarningIcon: { width: 40, height: 40, fontSize: 26 }, islandLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 0, textAlign: 'center', fontSize: '.9375rem', lineHeight: '20px' },
-  icon: { width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }, label: { fontSize: '.8125rem', fontWeight: 550, letterSpacing: '.005em', whiteSpace: 'nowrap', maxWidth: '100%', textOverflow: 'ellipsis', overflow: 'hidden' },
+  islandIcon: { width: 48, height: 48 }, islandWarningIcon: { width: 40, height: 40, fontSize: 26 }, islandLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 0, textAlign: 'center', fontSize: 'var(--text-body)', lineHeight: 1.2 },
+  icon: { width: 44, height: 44, objectFit: 'contain', flexShrink: 0 }, label: { fontSize: 'var(--text-ui)', fontWeight: 600, letterSpacing: '-.16px', whiteSpace: 'nowrap', maxWidth: '100%', textOverflow: 'ellipsis', overflow: 'hidden' },
   warningIcon: { display: 'grid', placeItems: 'center', width: 28, height: 28, borderWidth: 1.5, borderStyle: 'solid', borderColor: 'currentColor', borderRadius: '50%', fontSize: 20, fontWeight: 600, lineHeight: 1 },
 });

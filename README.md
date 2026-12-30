@@ -1,6 +1,6 @@
 # Tiny Assets cho macOS
 
-Nén ảnh trên máy bằng sharp/libvips, trong desktop app Electron. App viết bằng TypeScript 7, giao diện React + StyleX. Không dùng TinyPNG/Tinify API, không cần API key. S3 là tùy chọn và mặc định tắt. Thuật toán khác dịch vụ TinyPNG nên kết quả dung lượng/chất lượng có thể khác.
+Nén ảnh trên máy bằng sharp/libvips, trong desktop app Electron. App viết bằng TypeScript 7, giao diện React + StyleX. Tailwind CSS 4 tạo token và utility dùng chung từ [design.css](src/renderer/design.css) khi build, không bật Preflight. Không dùng TinyPNG/Tinify API, không cần API key. S3 là tùy chọn và mặc định tắt. Thuật toán khác dịch vụ TinyPNG nên kết quả dung lượng/chất lượng có thể khác.
 
 ## Homebrew
 
@@ -10,7 +10,7 @@ brew install --cask anhdd-kuro/tap/tiny-assets
 
 Nếu Homebrew yêu cầu trust cask từ tap cá nhân, chạy `brew trust --cask anhdd-kuro/tap/tiny-assets` rồi cài lại. Chỉ cần trust cask này; không cần trust toàn bộ tap.
 
-Cask phát hành cho Apple Silicon, macOS 13 trở lên. Source và release nằm tại [repo cá nhân](https://github.com/anhdd-kuro/tiny-png); tên hiển thị của app là **Tiny Assets**.
+Cask phát hành cho Apple Silicon, macOS 13 trở lên. Source và release nằm tại [repo cá nhân](https://github.com/anhdd-kuro/tiny-assets); tên hiển thị của app là **Tiny Assets**.
 
 ## Chạy và build
 
@@ -52,7 +52,7 @@ Build dùng chữ ký **ad-hoc**, cùng loại đã kiểm tra ở AI Account Sw
 
 Cài đặt hỗ trợ English, Tiếng Việt và 日本語. Vùng thả nổi có hai chế độ: luôn hiện, hoặc chỉ hiện khi đang kéo file đến gần vị trí đã chọn. Chọn một trong bốn góc hoặc **Giữa phía trên (dưới notch)**. Có thể tắt vùng thả. Nhận biết kéo file dùng API macOS qua Koffi trong process; không có Swift helper/subprocess.
 
-Nền chính mặc định là gradient xanh dương–xanh lá; Cài đặt cho chọn **Chuyển sắc / Đơn sắc**. Khi có ảnh, queue thay vùng thả; vẫn có thể thả thêm ảnh vào vùng nội dung hoặc dùng nút + trên toolbar/`⌘O`. **Glass** mặc định tắt, có slider độ đậm nền 20–100%; chỉ nền thay đổi opacity, chữ/control và vùng nội dung giữ tương phản rõ. Cửa sổ hỗ trợ native macOS vibrancy qua Electron; đây không phải Liquid Glass. Khi hệ thống yêu cầu giảm độ trong suốt hoặc tăng tương phản, app tắt vibrancy/blur và dùng nền đặc ở các vùng chức năng; Reduce Motion dừng spinner chuyển động.
+Giao diện áp dụng [DESIGN.md](DESIGN.md) với nền mặc định chuyển từ xanh rêu đậm sang xanh lá, vùng làm việc màu kem ở light mode và xanh đậm ở dark mode. App dùng Helvetica Neue có sẵn trên macOS. Trong Cài đặt, bạn có thể chọn **Chuyển sắc / Đơn sắc**. Khi có ảnh, queue thay vùng thả; vẫn có thể thả thêm ảnh vào vùng nội dung hoặc dùng nút + trên toolbar/`⌘O`. **Glass** mặc định tắt, có slider độ đậm nền 20–100%; chỉ nền thay đổi opacity, chữ/control và vùng nội dung giữ tương phản rõ. Cửa sổ hỗ trợ native macOS vibrancy qua Electron; đây không phải Liquid Glass. Khi hệ thống yêu cầu giảm độ trong suốt hoặc tăng tương phản, app tắt vibrancy/blur và dùng nền đặc ở các vùng chức năng; Reduce Motion dừng spinner chuyển động.
 
 Cài đặt mở trong cửa sổ macOS riêng, dùng light/dark theo hệ thống. `⌘,` mở hoặc đưa cửa sổ này lên trước; `⌘W` hoặc Escape đóng cửa sổ Cài đặt. Pane đang chọn được giữ khi đóng/mở lại trong cùng lần chạy app. `⌘O` chọn ảnh từ cửa sổ chính.
 

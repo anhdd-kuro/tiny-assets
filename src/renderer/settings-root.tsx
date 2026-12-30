@@ -29,6 +29,6 @@ const styles = stylex.create({
   window: { height: '100%', display: 'flex', flexDirection: 'column', backgroundColor: theme.canvas, color: theme.text },
   glass: { backgroundColor: { default: 'transparent', '@media (prefers-reduced-transparency: reduce)': theme.canvas, '@media (prefers-contrast: more)': theme.canvas } },
   content: { minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  error: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingBlock: 8, paddingInline: 16, backgroundColor: theme.dangerBackground, color: theme.danger, fontSize: '.8125rem', lineHeight: '18px' },
+  error: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-3)', backgroundColor: theme.dangerBackground, color: theme.danger, fontSize: 'var(--text-ui)', lineHeight: 1.5 },
 });
 createRoot(document.getElementById('root')!).render(<SettingsWindow />);
