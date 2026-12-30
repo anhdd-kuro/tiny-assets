@@ -50,6 +50,6 @@ node --import tsx prototype/benchmark-gui.ts
 node --import tsx prototype/qa-ui.ts
 ```
 
-Lệnh cuối kiểm tra UI rồi dọn app QA. Benchmark mở từng cửa sổ thật với profile tạm, theme xanh, vùng thả nearby, tắt watcher, thông báo và S3. Mỗi bản chạy ba lượt, đảo thứ tự ở lượt hai. So sánh từng byte của bốn file đầu ra. Dùng trung vị cho từng chỉ số.
+Lệnh cuối kiểm tra UI rồi dọn app QA. Benchmark mở từng cửa sổ thật với profile tạm, giao diện Blood, vùng thả nearby, tắt watcher, thông báo và S3. Mỗi bản chạy ba lượt, đảo thứ tự ở lượt hai. So sánh từng byte của bốn file đầu ra. Dùng trung vị cho từng chỉ số.
 
 Thời gian mở tính từ lúc tạo tiến trình đến khi cửa sổ hiện và UI báo sẵn sàng. AppKit gọi displayIfNeeded, Electron chờ hai frame sau khi có state. Thời gian nén tính từ lúc gửi lệnh đến khi queue cập nhật giao diện. Đo tổng RSS cả cây tiến trình bằng ps, lấy năm mẫu khi chờ và lấy mẫu khoảng 100 ms một lần khi nén. RSS có thể tính trùng vùng nhớ dùng chung và bỏ sót đỉnh ngắn.

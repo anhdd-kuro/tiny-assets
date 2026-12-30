@@ -7,29 +7,18 @@ NSColor *Hex(unsigned rgb) {
     return [NSColor colorWithSRGBRed:(rgb>>16)/255. green:((rgb>>8)&255)/255. blue:(rgb&255)/255. alpha:1];
 }
 NSImage *Mascot(NSDictionary *settings) {
-    NSString *asset=[settings[@"theme"] isEqual:@"blood"] ? @"dino-blood" : @"dino";
-    return [NSImage imageNamed:asset];
-}
-NSColor *Token(NSString *key) {
-    static NSDictionary *palettes[2];
-    int index=[[(Tiny *)NSApp.delegate settings][@"theme"] isEqual:@"blood"] ? 1 : 0;
-    if (!palettes[index]) {
-        uint8_t data[512];
-        size_t length=ta_palette(index,data,sizeof data);
-        palettes[index]=[NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:data length:length] options:0 error:nil];
-    }
-    return Hex([palettes[index][key] unsignedIntValue]);
+    return [NSImage imageNamed:@"dino-blood"];
 }
 NSButton *Button(NSString *title, NSString *action, id target) {
     NSButton *b=[NSButton buttonWithTitle:title target:target action:@selector(action:)];
     b.identifier=action;
-    b.font=[NSFont systemFontOfSize:TABodySize];
+    b.font=TAFont(TABodySize,NSFontWeightRegular);
     [b sizeToFit];
     return b;
 }
 NSTextField *Label(NSString *text, CGFloat size, BOOL bold) {
     NSTextField *label=[NSTextField labelWithString:text?:@""];
-    label.font=[NSFont systemFontOfSize:size weight:bold?NSFontWeightSemibold:NSFontWeightRegular];
+    label.font=TAFont(size,bold?NSFontWeightSemibold:NSFontWeightRegular);
     label.lineBreakMode=NSLineBreakByTruncatingTail;
     [label sizeToFit];
     return label;
@@ -38,6 +27,53 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     view.frame=NSMakeRect(x,y,w,h);
     [parent addSubview:view];
 }
+static NSColor *Hairline(void) {
+    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast) return NSColor.labelColor;
+    return ComponentColor(@"line");
+}
+
+@interface TAMainButton : NSButton
+@property NSTrackingArea *area;
+@property BOOL hovered, primary, outline;
+@end
+
+@implementation TAMainButton
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_area) [self removeTrackingArea:_area];
+    _area=[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseEnteredAndExited|NSTrackingActiveInKeyWindow|NSTrackingInVisibleRect owner:self userInfo:nil];
+    [self addTrackingArea:_area];
+}
+- (void)mouseEntered:(NSEvent *)event { _hovered=YES; self.needsDisplay=YES; }
+- (void)mouseExited:(NSEvent *)event { _hovered=NO; self.needsDisplay=YES; }
+- (void)drawRect:(NSRect)dirty {
+    BOOL hover=_hovered && self.enabled && !self.highlighted;
+    NSBezierPath *shape=[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,.5,.5) xRadius:TAControlRadius yRadius:TAControlRadius];
+    if (_primary) {
+        [(self.highlighted ? Hex(0x5a2236) : hover ? Hex(0xb21831) : ComponentColor(@"primary")) setFill];
+        [shape fill];
+    } else if (hover || self.highlighted) {
+        [ComponentColor(self.highlighted?@"selected":@"hover") setFill];
+        [shape fill];
+    }
+    if (_outline) {
+        [Hairline() setStroke];
+        [shape stroke];
+    }
+    [super drawRect:dirty];
+}
+@end
+
+static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
+    TAMainButton *button=[TAMainButton buttonWithTitle:title target:app action:@selector(action:)];
+    button.identifier=action;
+    button.bordered=NO;
+    button.font=TAFont(14,NSFontWeightMedium);
+    button.contentTintColor=ComponentColor(@"ink");
+    return button;
+}
+
 // Match the 48-unit download path used by the original drop zone.
 @interface DropMark : NSView
 @property NSColor *ink;
@@ -80,8 +116,8 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
     NSTextField *prompt=(id)[self viewWithTag:701];
     prompt.stringValue=Tr(@"drop.active");
-    self.layer.borderWidth=3;
-    self.layer.borderColor=NSColor.controlAccentColor.CGColor;
+    self.layer.borderWidth=2;
+    self.layer.borderColor=ComponentColor(@"primary").CGColor;
     return NSDragOperationCopy;
 }
 - (void)draggingExited:(id<NSDraggingInfo>)sender { self.layer.borderWidth=0; [(NSTextField *)[self viewWithTag:701] setStringValue:Tr(@"drop.prompt")]; }
@@ -186,7 +222,6 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     self.tray.button.imagePosition=NSImageOnly;
     self.tray.button.image=icon;
     self.tray.menu=trayMenu;
-    NSApp.applicationIconImage=[self.settings[@"theme"] isEqual:@"blood"] ? image : nil;
 }
 - (void)windowWillClose:(NSNotification *)note {
     if (note.object==self.preferences) {
@@ -223,7 +258,8 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     root.material=NSVisualEffectMaterialUnderWindowBackground;
     root.blendingMode=NSVisualEffectBlendingModeBehindWindow;
     root.state=glass?NSVisualEffectStateActive:NSVisualEffectStateInactive;
-    NSColor *base=Token(@"base"), *accent=Token(@"accent");
+    NSColor *base=ComponentColor(@"canvas"), *surface=ComponentColor(@"surface");
+    NSColor *ink=ComponentColor(@"ink");
     CGFloat opacity=glass?[self.settings[@"glassOpacity"] doubleValue]/100:1;
     NSArray *jobs=self.queue[@"jobs"];
     CGFloat offset=0;
@@ -233,46 +269,51 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     }
     root.subviews=@[];
     NSView *bg=[NSView new];
-    CAGradientLayer *gradient=[CAGradientLayer layer];
-    gradient.colors=@[(id)base.CGColor,(id)Token(@"middle").CGColor,(id)Token(@"end").CGColor];
-    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast || [self.settings[@"backgroundStyle"] isEqual:@"solid"]) gradient.colors=@[(id)base.CGColor,(id)base.CGColor];
-    gradient.startPoint=CGPointMake(.15,0); gradient.endPoint=CGPointMake(.85,1);
-    gradient.opacity=opacity; bg.layer=gradient; bg.wantsLayer=YES; Place(root,bg,0,0,w,h);
-    NSView *bar=[NSView new]; bar.wantsLayer=YES; bar.layer.backgroundColor=[base colorWithAlphaComponent:glass?.65:1].CGColor;
-    bar.layer.shadowOpacity=.26; bar.layer.shadowRadius=2; bar.layer.shadowOffset=CGSizeMake(0,-2);
-    Place(root,bar,0,h-52,w,52);
-    Place(bar,[NSImageView imageViewWithImage:Mascot(self.settings)],82,12,28,28);
-    NSTextField *title=Label(@"Tiny Assets",20,YES); title.font=[NSFont boldSystemFontOfSize:19]; title.textColor=NSColor.whiteColor; Place(bar,title,116,11,176,27);
+    bg.wantsLayer=YES;
+    bg.layer.backgroundColor=[base colorWithAlphaComponent:opacity].CGColor;
+    Place(root,bg,0,0,w,h);
+    NSView *bar=[NSView new];
+    bar.wantsLayer=YES; bar.layer.backgroundColor=[base colorWithAlphaComponent:glass?.65:1].CGColor;
+    Place(root,bar,0,h-56,w,56);
+    Place(bar,[NSImageView imageViewWithImage:Mascot(self.settings)],84,16,24,24);
+    NSTextField *title=Label(@"Tiny Assets",16,YES);
+    title.textColor=NSColor.whiteColor;
+    Place(bar,title,114,17,176,22);
     CGFloat x=w-16;
     for (NSArray *item in @[@[@"settings",@"gearshape",@"app.settings"],@[@"automation",@"folder", [self.settings[@"watchEnabled"] boolValue]?@"watch.active":@"watch.inactive"],@[@"files",@"plus",@"app.addImages"]]) {
         if ([item[0] isEqual:@"automation"] && ![self.settings[@"watchEnabled"] boolValue]) continue;
         if (!jobs.count && [item[0] isEqual:@"files"]) continue;
-        NSButton *b=Button([item[0] isEqual:@"automation"]?Tr(item[2]):@"",item[0],self);
+        NSButton *b=MainButton([item[0] isEqual:@"automation"]?Tr(item[2]):@"",item[0],self);
         b.image=[NSImage imageWithSystemSymbolName:item[1] accessibilityDescription:Tr(item[2])];
         b.imagePosition=b.title.length?NSImageLeft:NSImageOnly;
-        b.bordered=NO; b.contentTintColor=NSColor.whiteColor; b.toolTip=Tr(item[2]); [b sizeToFit];
+        b.contentTintColor=NSColor.whiteColor; b.toolTip=Tr(item[2]); [b sizeToFit];
         CGFloat width=MAX(32,b.frame.size.width+14);
-        x-=width; Place(bar,b,x,9,width,34); x-=8;
+        x-=width; Place(bar,b,x,11,width,34); x-=8;
     }
     CGFloat bottom=jobs.count?68:16;
-    NSView *card=[NSView new]; card.wantsLayer=YES; card.layer.cornerRadius=12;
-    BOOL dark=[[NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameDarkAqua,NSAppearanceNameAqua]] isEqual:NSAppearanceNameDarkAqua];
-    card.layer.backgroundColor=[(dark?Token(@"canvas"):Hex(0xfaf9f6)) colorWithAlphaComponent:glass?.93:1].CGColor;
-    Place(root,card,16,bottom,w-32,h-bottom-68);
+    NSView *card=[NSView new]; card.wantsLayer=YES; card.layer.cornerRadius=TADropRadius;
+    card.layer.backgroundColor=[surface colorWithAlphaComponent:glass?.88:1].CGColor;
+    card.layer.borderColor=Hairline().CGColor;
+    card.layer.borderWidth=1;
+    Place(root,card,16,bottom,w-32,h-bottom-56);
     CGFloat cw=card.bounds.size.width,ch=card.bounds.size.height;
     if (!jobs.count) {
         DropMark *arrow=[DropMark new];
-        arrow.ink=dark?Token(@"tint"):accent;
-        arrow.wantsLayer=YES; arrow.layer.cornerRadius=28;
-        arrow.layer.backgroundColor=(dark?Token(@"middle"):Token(@"tint")).CGColor;
+        arrow.ink=ComponentColor(@"primary");
+        arrow.wantsLayer=YES; arrow.layer.cornerRadius=TACardRadius;
+        arrow.layer.backgroundColor=ComponentColor(@"raised").CGColor;
+        arrow.layer.borderColor=Hairline().CGColor;
+        arrow.layer.borderWidth=1;
         Place(card,arrow,cw/2-28,ch/2+24,56,56);
-        NSTextField *prompt=Label(Tr(@"drop.prompt"),24,YES); prompt.font=[NSFont systemFontOfSize:24 weight:NSFontWeightHeavy]; if (dark) prompt.textColor=Hex(0xf2f0eb); prompt.tag=701; prompt.alignment=NSTextAlignmentCenter;
-        Place(card,prompt,12,ch/2-27,cw-24,32);
-        NSButton *choose=Button([Tr(@"app.addImages") stringByAppendingString:@"  ⌘O"],@"files",self);
-        choose.bordered=NO; choose.wantsLayer=YES;
-        choose.layer.cornerRadius=18; choose.layer.backgroundColor=(dark?Token(@"primary"):accent).CGColor;
-        choose.contentTintColor=dark?Token(@"base"):NSColor.whiteColor; choose.font=[NSFont systemFontOfSize:TABodySize weight:NSFontWeightSemibold];
-        CGFloat buttonWidth=MAX(154,ceil(choose.intrinsicContentSize.width)+20);
+        NSTextField *prompt=Label(Tr(@"drop.prompt"),22,NO);
+        prompt.font=TAFont(22,NSFontWeightMedium);
+        prompt.textColor=ink; prompt.tag=701; prompt.alignment=NSTextAlignmentCenter;
+        Place(card,prompt,12,ch/2-24,cw-24,30);
+        TAMainButton *choose=MainButton([Tr(@"queue.add") stringByAppendingString:@"    ⌘O"],@"files",self);
+        choose.primary=YES;
+        choose.contentTintColor=NSColor.whiteColor;
+        choose.accessibilityLabel=Tr(@"drop.accessible");
+        CGFloat buttonWidth=MAX(140,ceil(choose.intrinsicContentSize.width)+28);
         Place(card,choose,(cw-buttonWidth)/2,ch/2-80,buttonWidth,36);
         if ([self.settings[@"overwrite"] boolValue]) {
             NSTextField *warn=Label(Tr(@"settings.overwriteWarning"),TABodySize,YES); warn.textColor=NSColor.systemRedColor; warn.alignment=NSTextAlignmentCenter;
@@ -296,12 +337,15 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
     if (!n) return;
     NSDictionary *stats=[NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:out length:n] options:0 error:nil];
     Place(card,Label([NSString stringWithFormat:@"%@   %lu",Tr(@"queue.heading"),jobs.count],18,YES),18,h-47,250,30);
-    Place(card,Button(Tr(@"queue.clear"),@"clear",self),w-185,h-48,170,32);
-    if ([stats[@"failed"] integerValue]) Place(card,Button(Tr(@"queue.retryAll"),@"retryAll",self),w-355,h-48,165,32);
+    TAMainButton *clear=MainButton(Tr(@"queue.clear"),@"clear",self);
+    clear.outline=YES;
+    CGFloat clearWidth=ceil(clear.intrinsicContentSize.width)+28;
+    Place(card,clear,w-20-clearWidth,h-48,clearWidth,32);
+    if ([stats[@"failed"] integerValue]) Place(card,MainButton(Tr(@"queue.retryAll"),@"retryAll",self),w-clearWidth-190,h-48,162,32);
     NSScrollView *list=[NSScrollView new]; list.hasVerticalScroller=YES; list.drawsBackground=NO;
     Place(card,list,16,12,w-32,h-74);
     CGFloat width=list.contentSize.width;
-    Rows *rows=[[Rows alloc] initWithFrame:NSMakeRect(0,0,width,MAX(50*jobs.count,list.contentSize.height))];
+    Rows *rows=[[Rows alloc] initWithFrame:NSMakeRect(0,0,width,MAX(60*jobs.count,list.contentSize.height))];
     list.documentView=rows;
     CGFloat y=0;
     for (NSDictionary *job in jobs) {
@@ -309,25 +353,33 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
         NSString *state=job[@"state"];
         BOOL failed=[state isEqual:@"failed"],busy=[state isEqual:@"processing"];
         NSTextField *name=Label(job[@"name"],TABodySize,YES); name.toolTip=job[@"source"];
-        Place(rows,name,8,y+3,width-312,21);
+        NSView *separator=[NSView new]; separator.wantsLayer=YES;
+        separator.layer.backgroundColor=Hairline().CGColor;
+        Place(rows,separator,4,y,width-8,1);
+        CGFloat textWidth=width-(failed?196:104);
+        Place(rows,name,6,y+9,textWidth,21);
         NSString *detail=failed?Tr(job[@"error"]):busy?Tr([job[@"phase"] isEqual:@"uploading"]?@"s3.uploading":@"app.processing"):Tr(@"queue.queued");
         if (result && !busy && !failed) detail=[result[@"skipped"] boolValue]?Tr(@"queue.noReduction"):
             [NSString stringWithFormat:@"%@ → %@%@",TASize([job[@"originalBytes"] longLongValue]),TASize([result[@"outputBytes"] longLongValue]),result[@"remoteLocation"]?@" · S3":@""];
         NSTextField *sub=Label(detail,12,NO); sub.toolTip=result[@"remoteLocation"]?:detail;
-        sub.textColor=failed?NSColor.systemRedColor:NSColor.secondaryLabelColor;
-        Place(rows,sub,8,y+24,width-(failed?312:222),20);
+        sub.textColor=failed?NSColor.systemRedColor:ComponentColor(@"muted");
+        Place(rows,sub,6,y+32,textWidth,20);
         if (!busy) {
             NSString *identifier=job[@"id"];
             if (failed) {
-                NSButton *retry=Button(Tr(@"queue.retryShort"),[@"retry:" stringByAppendingString:identifier],self);
+                NSButton *retry=MainButton(Tr(@"queue.retryShort"),[@"retry:" stringByAppendingString:identifier],self);
                 retry.accessibilityLabel=[Tr(@"queue.retry") stringByReplacingOccurrencesOfString:@"{name}" withString:job[@"name"]];
-                Place(rows,retry,width-300,y+8,90,32);
+                Place(rows,retry,width-174,y+14,90,32);
             }
-            Place(rows,Button(Tr(@"queue.revealShort"),[@"reveal:" stringByAppendingString:identifier],self),width-210,y+8,174,32);
-            NSButton *remove=Button(@"×",[@"remove:" stringByAppendingString:identifier],self); remove.toolTip=[Tr(@"queue.remove") stringByReplacingOccurrencesOfString:@"{name}" withString:job[@"name"]];
-            Place(rows,remove,width-36,y+8,34,32);
+            for (NSArray *item in @[@[@"reveal:",@"folder",@"queue.reveal"],@[@"remove:",@"xmark",@"queue.remove"]]) {
+                NSButton *button=MainButton(@"",[item[0] stringByAppendingString:identifier],self);
+                button.toolTip=[Tr(item[2]) stringByReplacingOccurrencesOfString:@"{name}" withString:job[@"name"]];
+                button.image=[NSImage imageWithSystemSymbolName:item[1] accessibilityDescription:button.toolTip];
+                button.imagePosition=NSImageOnly;
+                Place(rows,button,width-([item[0] isEqual:@"remove:"]?36:76),y+14,32,32);
+            }
         }
-        y+=50;
+        y+=60;
     }
     [rows scrollPoint:NSMakePoint(0,offset)];
     long long original=[stats[@"original"] longLongValue],saved=[stats[@"saved"] longLongValue];
@@ -345,7 +397,8 @@ static void Place(NSView *parent,NSView *view,CGFloat x,CGFloat y,CGFloat w,CGFl
         BOOL paused=[self.queue[@"paused"] boolValue];
         NSString *resume=[Tr(@"queue.compress") stringByReplacingOccurrencesOfString:@"{count}" withString:[stats[@"pending"] stringValue]];
         BOOL waiting=paused && [stats[@"active"] boolValue];
-        NSButton *button=Button(waiting?Tr(@"queue.pausing"):paused?resume:Tr(@"queue.pause"),paused?@"resume":@"pause",self);
+        TAMainButton *button=MainButton(waiting?Tr(@"queue.pausing"):paused?resume:Tr(@"queue.pause"),paused?@"resume":@"pause",self);
+        button.contentTintColor=NSColor.whiteColor;
         button.enabled=!waiting;
         Place(self.window.contentView,button,w-178,14,180,33);
     }

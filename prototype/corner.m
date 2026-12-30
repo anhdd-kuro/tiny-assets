@@ -66,24 +66,11 @@
     NSWorkspace *ws = NSWorkspace.sharedWorkspace;
     BOOL solid = ws.accessibilityDisplayShouldReduceTransparency || ws.accessibilityDisplayShouldIncreaseContrast;
     CGFloat alpha = [self.settings[@"glassEnabled"] boolValue] && !solid ? .78 + .0022 * [self.settings[@"glassOpacity"] doubleValue] : 1;
-    CGFloat radius = self.island ? NSHeight(self.bounds)/2 : 12;
-    NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,1,1) xRadius:radius yRadius:radius];
-    NSColor *base = [Token(@"base") colorWithAlphaComponent:alpha];
-    NSColor *ink = NSColor.whiteColor;
-    if (warning || self.targeting) {
-        ink = warning ? Hex(0xc82014) : Token(@"base");
-        [(warning ? Hex(0xf2f0eb) : Token(@"tint")) setFill];
-        [shape fill];
-    } else if (self.island || solid || [self.settings[@"backgroundStyle"] isEqual:@"solid"]) {
-        [base setFill];
-        [shape fill];
-    } else {
-        NSGradient *gradient = [[NSGradient alloc] initWithColors:@[base,
-            [Token(@"middle") colorWithAlphaComponent:alpha],
-            [Token(@"end") colorWithAlphaComponent:alpha]]];
-        [gradient drawInBezierPath:shape angle:55];
-    }
-    [[ink colorWithAlphaComponent:warning || self.targeting || solid ? 1 : .22] setStroke];
+    NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,1,1) xRadius:TADropRadius yRadius:TADropRadius];
+    NSColor *ink = warning ? Hex(0xff9696) : ComponentColor(@"ink");
+    [[ComponentColor(self.targeting ? @"selected" : @"surface") colorWithAlphaComponent:alpha] setFill];
+    [shape fill];
+    [(solid ? ink : ComponentColor(self.targeting || warning ? @"primary" : @"line")) setStroke];
     shape.lineWidth = self.targeting ? 2 : 1;
     [shape stroke];
     NSRect icon = self.island ? NSMakeRect(16,13,48,48) : NSMakeRect(31,40,44,44);
@@ -92,7 +79,7 @@
         circle.lineWidth = 1.5;
         [ink setStroke];
         [circle stroke];
-        NSDictionary *attrs = @{NSFontAttributeName:[NSFont systemFontOfSize:self.island ? 26 : 20 weight:NSFontWeightSemibold],
+        NSDictionary *attrs = @{NSFontAttributeName:TAFont(self.island ? 26 : 20,NSFontWeightSemibold),
                                 NSForegroundColorAttributeName:ink};
         NSSize size = [@"!" sizeWithAttributes:attrs];
         [@"!" drawAtPoint:NSMakePoint(NSMidX(icon)-size.width/2,NSMidY(icon)-size.height/2) withAttributes:attrs];
@@ -103,7 +90,7 @@
     paragraph.alignment = NSTextAlignmentCenter;
     paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
     [text drawInRect:self.island ? NSMakeRect(76,25,222,24) : NSMakeRect(0,12,NSWidth(self.bounds),20)
-      withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:TABodySize weight:NSFontWeightSemibold],
+      withAttributes:@{NSFontAttributeName:TAFont(TABodySize,NSFontWeightSemibold),
                        NSForegroundColorAttributeName:ink, NSParagraphStyleAttributeName:paragraph}];
 }
 
@@ -178,7 +165,7 @@
         !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast;
     back.hidden = !glass;
     back.frame = self.frame;
-    back.layer.cornerRadius = self.island ? 37 : 12;
+    back.layer.cornerRadius = TADropRadius;
     [self present:YES];
 }
 

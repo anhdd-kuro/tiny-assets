@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { APP_NAME, APP_ID, DATA_DIRECTORY } from '../src/shared/app.ts';
+import { buildIcon } from '../scripts/packaging/icon.ts';
 import { messages } from '../src/cli/messages.ts';
 import { translations } from '../src/shared/locales.ts';
 import { DEFAULT_SETTINGS } from '../src/main/features/settings/store.ts';
@@ -29,8 +30,8 @@ mkdirSync(mac + '/lib', { recursive: true });
 mkdirSync(resources, { recursive: true });
 const dylib = join(mac, 'lib', vips);
 copyFileSync(join(lib, vips), dylib);
-for (const file of ['dino.png', 'dino-blood.png']) copyFileSync(join('../src/renderer/assets', file), join(resources, file));
-copyFileSync('../scripts/resources/AppIcon.icns', resources + '/AppIcon.icns');
+copyFileSync('../src/renderer/assets/dino-blood.png', join(resources, 'dino-blood.png'));
+await buildIcon(resources + '/AppIcon.icns');
 const licenses = join(resources, 'licenses');
 mkdirSync(join(licenses, 'blood'), { recursive: true });
 for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'UNICODE-LICENSE.txt']) {
@@ -40,7 +41,7 @@ mkdirSync(join(licenses, 'libvips'), { recursive: true });
 for (const name of ['README.md', 'versions.json', 'package.json']) {
   copyFileSync(join(lib, '..', name), join(licenses, 'libvips', name));
 }
-writeFileSync(resources + '/config.json', JSON.stringify({ translations, defaults: { ...DEFAULT_SETTINGS, theme:'classic', cornerMode:'nearby', autoParallel:true }, directory: DATA_DIRECTORY }));
+writeFileSync(resources + '/config.json', JSON.stringify({ translations, defaults: { ...DEFAULT_SETTINGS, theme:'blood', backgroundStyle:'solid', cornerMode:'nearby', autoParallel:true }, directory: DATA_DIRECTORY }));
 const version = JSON.parse(readFileSync('../package.json','utf8')).version;
 writeFileSync(contents + '/Info.plist', `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

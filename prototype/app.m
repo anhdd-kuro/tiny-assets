@@ -59,6 +59,9 @@ static uint64_t parallelBudget(NSDictionary *options) {
                      (CFGetTypeID((__bridge CFTypeRef)base)==CFGetTypeID((__bridge CFTypeRef)v))) _settings[k]=v;
         }
     }
+    // Migrate legacy Classic profiles without changing compression or privacy settings.
+    _settings[@"theme"]=@"blood";
+    _settings[@"backgroundStyle"]=@"solid";
     if ([_settings[@"glassOpacity"] integerValue]<20 || [_settings[@"glassOpacity"] integerValue]>100) _settings[@"glassOpacity"]=@70;
     if (![@[@"topCenter",@"topRight",@"topLeft",@"bottomRight",@"bottomLeft"] containsObject:_settings[@"dropCorner"]]) _settings[@"dropCorner"]=@"topRight";
     if (!Preset(_settings)) [_settings addEntriesFromDictionary:Preset(config[@"defaults"])];
@@ -231,6 +234,7 @@ static uint64_t parallelBudget(NSDictionary *options) {
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag { [self show]; return NO; }
 - (void)applicationWillTerminate:(NSNotification *)note { TAStopCorner(); [_services command:@"stopWatch" args:@{}]; }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
+    NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     NSDictionary *env=NSProcessInfo.processInfo.environment;
     _testing=env[@"TINY_ASSETS_QA_DROP"]!=nil && env[@"TINY_ASSETS_DATA"]!=nil;
     if (_testing) {

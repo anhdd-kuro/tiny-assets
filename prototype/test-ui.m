@@ -13,11 +13,50 @@ static void Capture(NSView *view, NSRect rect, NSString *name) {
     [[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
         writeToFile:[NSProcessInfo.processInfo.environment[@"TINY_ASSETS_DATA"] stringByAppendingPathComponent:name] atomically:YES];
 }
+static void TestHistory(Tiny *app) {
+    NSDictionary *saved=app.queue;
+    NSMutableDictionary *queue=[saved mutableCopy];
+    queue[@"history"]=@[
+        @{@"id":@"photo",@"timestamp":@"2026-12-30T11:42:00Z",@"action":@"compressed",
+          @"file":@"/Pictures/Đà Lạt/Hoàng hôn.jpg",@"outputPath":@"/Pictures/Đà Lạt/Hoàng hôn-tinified.jpg",
+          @"originalBytes":@1853200,@"outputBytes":@630000},
+        @{@"id":@"missing",@"timestamp":@"2026-12-30T11:41:00Z",@"action":@"failed",
+          @"file":@"/Pictures/東京.png",@"error":@"error.invalidPath"},
+        @{@"id":@"watch",@"timestamp":@"2026-12-30T11:40:00Z",@"action":@"watchStarted",@"file":@"/Pictures"}
+    ];
+    app.queue=queue;
+    NSWindow *window=app.preferences;
+    [Find(window.contentView,@"pane.history") performClick:nil];
+    NSButton *row=Find(window.contentView,@"history.photo");
+    NSCAssert(row && !Find(window.contentView,@"historyDetail.photo"),@"History should start collapsed");
+    [row performClick:nil];
+    NSCAssert(Find(window.contentView,@"historyDetail.photo") && !Find(window.contentView,@"historyDetail.missing"),
+              @"Only the clicked event should expand");
+    [window displayIfNeeded];
+    NSButton *tab=Find(window.contentView,@"pane.general");
+    [tab updateTrackingAreas];
+    NSCAssert(tab.trackingAreas.count,@"Settings tab missing hover tracking");
+    NSEvent *(^hover)(NSEventType) = ^NSEvent *(NSEventType type) {
+        return [NSEvent enterExitEventWithType:type location:NSZeroPoint modifierFlags:0 timestamp:0
+            windowNumber:window.windowNumber context:nil eventNumber:0 trackingNumber:0 userData:NULL];
+    };
+    [tab mouseEntered:hover(NSEventTypeMouseEntered)];
+    [window displayIfNeeded];
+    Capture(window.contentView,NSMakeRect(0,0,NSWidth(window.contentView.bounds),362),@"blood-history.png");
+    [tab mouseExited:hover(NSEventTypeMouseExited)];
+    [Find(window.contentView,@"history.photo") performClick:nil];
+    NSCAssert(!Find(window.contentView,@"historyDetail.photo"),@"Second click should collapse the event");
+    app.queue=saved;
+}
 void TestUI(Tiny *app) {
     NSCAssert(NSProcessInfo.processInfo.environment[@"TINY_ASSETS_DATA"],@"Need temporary profile");
-    NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    NSCAssert([NSApp.appearance.name isEqual:NSAppearanceNameDarkAqua],@"Expected dark appearance");
     app.settings[@"language"]=@"vi";
-    app.settings[@"theme"]=@"classic";
+    NSCAssert([app.settings[@"theme"] isEqual:@"blood"],@"Blood should be the default");
+    [app persist:@{@"theme":@"classic",@"backgroundStyle":@"gradient",@"quality":@65} file:@"settings.json"];
+    Tiny *legacy = [Tiny new];
+    NSCAssert([legacy.settings[@"theme"] isEqual:@"blood"] && [legacy.settings[@"backgroundStyle"] isEqual:@"solid"] &&
+        [legacy.settings[@"quality"] isEqual:@65],@"Classic migration should preserve quality");
     app.settings[@"cornerEnabled"]=@YES;
     app.settings[@"dropCorner"]=@"topCenter";
     [app render];
@@ -36,20 +75,19 @@ void TestUI(Tiny *app) {
     [app changed];
     [app action:Button(@"",@"settings",app)];
     [app.window displayIfNeeded]; [app.preferences displayIfNeeded];
-    Capture(app.window.contentView,NSMakeRect(0,612,760,68),@"classic-toolbar.png");
-    Capture(app.window.contentView,NSMakeRect(180,170,400,275),@"classic-drop.png");
-    Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"classic-settings.png");
-    NSSwitch *mode=Find(app.preferences.contentView,@"autoParallel");
+    NSScrollView *scroll=app.preferences.contentView.subviews.lastObject;
+    [scroll.documentView scrollPoint:NSMakePoint(0,200)];
+    [app.preferences displayIfNeeded];
+    Capture(app.preferences.contentView,NSMakeRect(178,0,582,290),@"blood-controls.png");
+    [scroll.documentView scrollPoint:NSZeroPoint];
+    NSButton *mode=Find(app.preferences.contentView,@"autoParallel");
     NSCAssert(mode && mode.state==NSControlStateValueOn,@"Auto should default on");
-    mode.state=NSControlStateValueOff;
-    [app setting:mode];
+    [mode performClick:nil];
     Tiny *manual=[Tiny new];
     NSCAssert([manual.settings[@"autoParallel"] isEqual:@NO],@"Serial selection did not persist");
     mode=Find(app.preferences.contentView,@"autoParallel");
-    mode.state=NSControlStateValueOn;
-    [app setting:mode];
-    NSImage *classic=Mascot(app.settings);
-    NSCAssert(classic && app.tray.button.image,@"Classic mascot missing");
+    [mode performClick:nil];
+    NSCAssert([app.settings[@"autoParallel"] boolValue],@"Auto failed to re-enable");
     for (NSString *language in @[@"vi",@"ja",@"en"]) {
         app.settings[@"language"]=language;
         for (NSString *pane in @[@"images",@"general",@"automation",@"history"]) {
@@ -60,16 +98,14 @@ void TestUI(Tiny *app) {
     }
     app.settings[@"language"]=@"vi";
     app.pane=@"general"; [app settingsView];
-    NSPopUpButton *themes=Find(app.preferences.contentView,@"theme");
-    NSCAssert(themes.numberOfItems==2,@"Missing theme");
-    [themes selectItemAtIndex:1]; [app setting:themes];
-    NSCAssert([app.settings[@"theme"] isEqual:@"blood"],@"Theme failed");
+    NSCAssert(!Find(app.preferences.contentView,@"theme") && !Find(app.preferences.contentView,@"backgroundStyle"),@"Obsolete appearance controls");
+    NSCAssert(Mascot(app.settings) && app.tray.button.image,@"Blood mascot missing");
     [app.tray.button.window.contentView layoutSubtreeIfNeeded];
     CGFloat width=NSWidth(app.tray.button.frame);
     NSCAssert(NSEqualSizes(app.tray.button.image.size,NSMakeSize(19,19)),@"Unexpected menu icon size");
     printf("Menu bar button %.1f pt, bar %.1f pt\n",width,NSStatusBar.systemStatusBar.thickness);
     NSCAssert(width>0 && width<=NSStatusBar.systemStatusBar.thickness+12,@"Menu bar item too wide");
-    NSCAssert(Mascot(app.settings) && classic!=Mascot(app.settings),@"Blood mascot missing");
+    TestHistory(app);
     app.pane=@"images"; [app settingsView];
     [app.preferences displayIfNeeded];
     Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"blood-settings.png");
@@ -82,6 +118,7 @@ void TestUI(Tiny *app) {
         NSCAssert(modal,@"Missing preset sheet");
         NSTextField *name=Find(modal.contentView,@"presetName");
         NSCAssert(name,@"Missing preset editor");
+        [modal makeFirstResponder:nil];
         name.stringValue=@"Web";
         [NSApp stopModalWithCode:NSAlertFirstButtonReturn];
     }];

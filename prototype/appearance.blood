@@ -1,24 +1,5 @@
 namespace prototype
 
-// Shared visual tokens for AppKit surfaces, in sRGB.
-@derive(Copy, std.Json)
-priv struct Palette {
-    base: u64 = 0x1e3932
-    middle: u64 = 0x2b5148
-    end: u64 = 0x006241
-    accent: u64 = 0x00754a
-    primary: u64 = 0x77d6a8
-    tint: u64 = 0xd4e9e2
-    canvas: u64 = 0x142923
-}
-
-@export("ta_palette")
-pub fn palette(red: bool, mut out: [u8]) -> u64 {
-    let colors = if red { Palette { base: 0x451421, middle: 0x78223b, end: 0xab1338,
-        accent: 0xac1d42, primary: 0xff9caf, tint: 0xffdae2, canvas: 0x28151d } } else { Palette {} }
-    send_text(std.json.encode(colors), mut out)
-}
-
 // AppKit uses a bottom-left origin. A drag may enter the menu bar above the work area.
 @export("ta_corner")
 pub fn corner(position: [u8], area: [f64], point: [f64], nearby: bool, mut rect: [f64]) -> bool {

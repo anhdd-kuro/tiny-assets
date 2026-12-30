@@ -69,8 +69,6 @@ automation|button|openNotificationSettings|notifications.openSettings
 automation|button|refreshNotificationDiagnostics|notificationDiagnostics.refresh
 automation|button|revealNotificationLogs|notificationDiagnostics.logs
 general|choice|language|settings.language|vi:Tiếng Việt,en:English,ja:日本語
-general|choice|theme|theme.title|classic:Tiny Assets,blood:Blood
-general|choice|backgroundStyle|settings.background|gradient:settings.background.gradient,solid:settings.background.solid
 general|toggle|glassEnabled|settings.glass
 general|slider|glassOpacity|settings.glassOpacity
 cloud|toggle|s3Enabled|s3.enabled

@@ -1,6 +1,6 @@
 # Tiny Assets cho macOS
 
-Nén PNG, JPEG, WebP và AVIF trên máy bằng libvips. Bản 0.2.0 dùng Blood và AppKit, chạy độc lập với Electron và Node. Không cần tài khoản hoặc API key để nén. Upload S3 là tùy chọn.
+Nén PNG, JPEG, WebP và AVIF trên máy bằng libvips. Bản 0.2.1 dùng Blood và AppKit, chạy độc lập với Electron và Node. Không cần tài khoản hoặc API key để nén. Upload S3 là tùy chọn.
 
 ## Cài đặt và nâng cấp
 
@@ -27,7 +27,7 @@ Thả ảnh hoặc thư mục vào cửa sổ chính, hoặc nhấn ⌘O. Mở C
 
 ## Cửa sổ và tự động hóa
 
-- **Chung** cho chọn English, Tiếng Việt, 日本語, theme xanh hoặc Blood, nền chuyển sắc hoặc đơn sắc và Glass. Glass mặc định tắt.
+- **Chung** cho chọn English, Tiếng Việt, 日本語, và Glass. Giao diện Blood nền đen, điểm nhấn đỏ áp dụng cho mọi cấu hình. Glass mặc định tắt.
 - **Tự động hóa** cho chọn thư mục theo dõi, vùng thả và thông báo. Watcher chờ file ổn định, bỏ qua file có sẵn, symlink và ảnh xuất. Vùng thả mặc định hiện khi kéo ảnh hoặc thư mục gần góc trên bên phải. Có thể đổi góc, chọn giữa phía trên dưới notch, luôn hiện hoặc tắt.
 - **Lịch sử** lưu tối đa 500 hoạt động. Log chẩn đoán thông báo nằm trong `diagnostics/notifications.json` của thư mục dữ liệu. macOS không xác nhận người dùng đã nhìn thấy banner.
 - Đóng cửa sổ vẫn giữ menu bar và watcher. Nhấn ⌘Q để thoát.
