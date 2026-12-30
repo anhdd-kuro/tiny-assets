@@ -1,3 +1,4 @@
+import { leading, palette, radius, spacing, typography } from '../../lib/tokens.stylex';
 import { useEffect, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { backgroundPaint, backgroundStyles } from '../appearance/background.stylex';
@@ -65,7 +66,7 @@ export function CornerDrop() {
   const description = [failure, overwriteWarning].filter(Boolean).join(' ');
   useEffect(() => { document.title = `${APP_NAME} — ${t('corner.drop')}`; }, [t]);
 
-  return <div {...stylex.props(styles.window, originalTheme)} inert={!presented} aria-hidden={!presented} data-corner-presentation={presented ? 'visible' : 'hidden'}><button type="button" {...stylex.props(controls.focus, styles.target, backgroundStyles.paint(paint.image, paint.color), glass && styles.glassChrome, island && styles.island(islandColor), styles.motion, presented && styles.presented, !animate && styles.instant, dragging && styles.targeted, warning && styles.warning)}
+  return <div {...stylex.props(controls.base, styles.window, originalTheme)} inert={!presented} aria-hidden={!presented} data-corner-presentation={presented ? 'visible' : 'hidden'}><button type="button" {...stylex.props(controls.focus, styles.target, backgroundStyles.paint(paint.image, paint.color), glass && styles.glassChrome, island && styles.island(islandColor), styles.motion, presented && styles.presented, !animate && styles.instant, dragging && styles.targeted, warning && styles.warning)}
     aria-label={[t('corner.accessible', { status }), overwriteWarning].filter(Boolean).join(' ')} aria-description={description || undefined} title={[failure ? `${failure} ${t('corner.attentionHelp')}` : warning ? t('corner.errorHelp', { count: failed }) : t('corner.help'), overwriteWarning].filter(Boolean).join(' ')}
     onPointerDown={() => { suppressDropClick.current = false; }}
     onClick={(event) => { if (!suppressDropClick.current || event.detail === 0) void run(() => window.tinyPNG.openMain()); }}>
@@ -77,18 +78,18 @@ export function CornerDrop() {
 const styles = stylex.create({
   window: { height: '100%', padding: 3, userSelect: 'none' },
   target: {
-    height: '100%', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-2)',
-    borderWidth: 1, borderStyle: 'solid', borderColor: theme.border, borderRadius: 'var(--radius-card)',
-    paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-1)', colorScheme: 'dark', color: '#ffffff',
-    boxShadow: { default: '0 1px 3px rgba(0,0,0,.24)', ':hover': 'inset 0 0 0 2px var(--color-mint)' },
+    height: '100%', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
+    borderWidth: 1, borderStyle: 'solid', borderColor: theme.border, borderRadius: radius.card,
+    paddingBlock: spacing.sm, paddingInline: spacing.xs, colorScheme: 'dark', color: '#ffffff',
+    boxShadow: { default: '0 1px 3px rgba(0,0,0,.24)', ':hover': `inset 0 0 0 2px ${palette.mint}` },
     scale: { default: '1', ':active': '.95', '@media (prefers-reduced-motion: reduce)': '1' },
   },
   glassChrome: { backdropFilter: { default: 'blur(24px) saturate(130%)', '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' } },
-  targeted: { color: 'var(--color-house)', borderColor: 'var(--color-brand)', backgroundImage: 'none', backgroundColor: 'var(--color-mint)', boxShadow: 'inset 0 0 0 2px var(--color-accent)' },
-  warning: { backgroundImage: 'none', backgroundColor: 'var(--color-cream)', color: 'var(--color-error)', borderColor: 'var(--color-error)' },
+  targeted: { color: palette.house, borderColor: palette.brand, backgroundImage: 'none', backgroundColor: palette.mint, boxShadow: `inset 0 0 0 2px ${palette.accent}` },
+  warning: { backgroundImage: 'none', backgroundColor: palette.cream, color: palette.error, borderColor: palette.error },
   island: (color: string) => ({
-    flexDirection: 'row', gap: 'var(--space-3)', paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-3)', borderRadius: 'var(--radius-pill)', backgroundImage: 'none',
-    backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': 'var(--color-house)', '@media (prefers-contrast: more)': '#000000', ':hover': 'var(--color-uplift)', ':active': 'var(--color-brand)' },
+    flexDirection: 'row', gap: spacing.md, paddingBlock: spacing.sm, paddingInline: spacing.md, borderRadius: radius.pill, backgroundImage: 'none',
+    backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': palette.house, '@media (prefers-contrast: more)': '#000000', ':hover': palette.uplift, ':active': palette.brand },
   }),
   motion: {
     opacity: 0,
@@ -100,7 +101,7 @@ const styles = stylex.create({
   },
   presented: { opacity: 1, filter: 'none', transform: 'none', transitionDuration: { default: '240ms', '@media (prefers-reduced-motion: reduce)': '0s' } },
   instant: { transitionProperty: 'none', transitionDuration: '0s' },
-  islandIcon: { width: 48, height: 48 }, islandWarningIcon: { width: 40, height: 40, fontSize: 26 }, islandLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 0, textAlign: 'center', fontSize: 'var(--text-body)', lineHeight: 1.2 },
-  icon: { width: 44, height: 44, objectFit: 'contain', flexShrink: 0 }, label: { fontSize: 'var(--text-ui)', fontWeight: 600, letterSpacing: '-.16px', whiteSpace: 'nowrap', maxWidth: '100%', textOverflow: 'ellipsis', overflow: 'hidden' },
+  islandIcon: { width: 48, height: 48 }, islandWarningIcon: { width: 40, height: 40, fontSize: 26 }, islandLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 0, textAlign: 'center', fontSize: typography.body, lineHeight: leading.compact },
+  icon: { width: 44, height: 44, objectFit: 'contain', flexShrink: 0 }, label: { fontSize: typography.ui, fontWeight: 600, letterSpacing: '-.16px', whiteSpace: 'nowrap', maxWidth: '100%', textOverflow: 'ellipsis', overflow: 'hidden' },
   warningIcon: { display: 'grid', placeItems: 'center', width: 28, height: 28, borderWidth: 1.5, borderStyle: 'solid', borderColor: 'currentColor', borderRadius: '50%', fontSize: 20, fontWeight: 600, lineHeight: 1 },
 });

@@ -1,6 +1,6 @@
 # Tiny Assets cho macOS
 
-Nén ảnh trên máy bằng sharp/libvips, trong desktop app Electron. App viết bằng TypeScript 7, giao diện React + StyleX. Tailwind CSS 4 tạo token và utility dùng chung từ [design.css](src/renderer/design.css) khi build, không bật Preflight. Không dùng TinyPNG/Tinify API, không cần API key. S3 là tùy chọn và mặc định tắt. Thuật toán khác dịch vụ TinyPNG nên kết quả dung lượng/chất lượng có thể khác.
+Nén ảnh trên máy bằng sharp/libvips, trong desktop app Electron. App viết bằng TypeScript 7, giao diện React + StyleX. Các component dùng chung [design token StyleX](src/renderer/lib/tokens.stylex.ts). Không dùng TinyPNG/Tinify API, không cần API key. S3 là tùy chọn và mặc định tắt. Thuật toán khác dịch vụ TinyPNG nên kết quả dung lượng/chất lượng có thể khác.
 
 ## Homebrew
 

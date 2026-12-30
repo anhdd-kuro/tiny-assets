@@ -1,3 +1,4 @@
+import { leading, spacing, typography } from './lib/tokens.stylex';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as stylex from '@stylexjs/stylex';
@@ -20,7 +21,7 @@ function SettingsWindow() {
   useEffect(() => window.tinyPNG?.onOpenSettings((next) => { if (next) setCategory(next); }), []);
   useEffect(() => { void run(() => window.tinyPNG.setSettingsCategory(category)); }, [category, run]);
   const notice = error || state?.notice;
-  return <div {...stylex.props(styles.window, state?.settings.glassEnabled && styles.glass)}>
+  return <div {...stylex.props(controls.base, styles.window, state?.settings.glassEnabled && styles.glass)}>
     {notice && <div {...stylex.props(styles.error)} role="alert"><span>{notice}</span><button type="button" {...stylex.props(controls.focus, controls.icon)} aria-label={t('common.close')} onClick={() => { clearError(); void run(() => window.tinyPNG.dismissNotice()); }}><Icon name="close" size={16} /></button></div>}
     {state && <div {...stylex.props(styles.content)}><Settings state={state} category={category} setCategory={setCategory} run={run} t={t} /></div>}
   </div>;
@@ -29,6 +30,6 @@ const styles = stylex.create({
   window: { height: '100%', display: 'flex', flexDirection: 'column', backgroundColor: theme.canvas, color: theme.text },
   glass: { backgroundColor: { default: 'transparent', '@media (prefers-reduced-transparency: reduce)': theme.canvas, '@media (prefers-contrast: more)': theme.canvas } },
   content: { minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  error: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', paddingBlock: 'var(--space-2)', paddingInline: 'var(--space-3)', backgroundColor: theme.dangerBackground, color: theme.danger, fontSize: 'var(--text-ui)', lineHeight: 1.5 },
+  error: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingBlock: spacing.sm, paddingInline: spacing.md, backgroundColor: theme.dangerBackground, color: theme.danger, fontSize: typography.ui, lineHeight: leading.normal },
 });
 createRoot(document.getElementById('root')!).render(<SettingsWindow />);

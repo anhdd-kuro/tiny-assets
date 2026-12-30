@@ -1,3 +1,4 @@
+import { palette } from '../../lib/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 import type { Settings } from '../../../shared/contracts';
 
@@ -17,6 +18,6 @@ export function backgroundPaint(settings: BackgroundSettings | undefined, hud = 
 export const backgroundStyles = stylex.create({
   paint: (image: string, color: string) => ({
     backgroundImage: { default: image, '@media (prefers-reduced-transparency: reduce)': 'none', '@media (prefers-contrast: more)': 'none' },
-    backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': 'var(--color-house)', '@media (prefers-contrast: more)': 'var(--color-house)' },
+    backgroundColor: { default: color, '@media (prefers-reduced-transparency: reduce)': palette.house, '@media (prefers-contrast: more)': palette.house },
   }),
 });
