@@ -1,0 +1,170 @@
+namespace prototype
+
+// Only explicit overrides are sent to the host. An explicit null clears a saved directory.
+@derive(std.Json)
+priv struct CliPatch {
+    @std.Json(omit_empty) quality: Option<u64> = .None
+    @std.Json(omit_empty) overwrite: Option<bool> = .None
+    @std.Json(omit_empty) outputDirectory: Option<Option<str>> = .None
+    @std.Json(omit_empty) format: Option<str> = .None
+    @std.Json(omit_empty) resizeEnabled: Option<bool> = .None
+    @std.Json(omit_empty) resizeMode: Option<str> = .None
+    @std.Json(omit_empty) resizeMethod: Option<str> = .None
+    @std.Json(omit_empty) resizePercent: Option<u64> = .None
+    @std.Json(omit_empty) width: Option<u64> = .None
+    @std.Json(omit_empty) height: Option<u64> = .None
+    @std.Json(omit_empty) language: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct CliArgs {
+    paths: Vec<str> = []
+    options: CliPatch = CliPatch {}
+    help: bool = false
+    s3: bool = false
+    error: str = ""
+    argument: str = ""
+}
+
+priv fn cli_value(mut parsed: CliArgs, key: str, value: str) {
+    match key {
+        "--file" => { parsed.paths.push(value.clone()) },
+        "--quality" => { parsed.options.quality = .Some(std.num.parse_u64(value) ?? 0) },
+        "--width" => { parsed.options.width = .Some(std.num.parse_u64(value) ?? 0) },
+        "--height" => { parsed.options.height = .Some(std.num.parse_u64(value) ?? 0) },
+        "--output" => {
+            parsed.options.outputDirectory = .Some(.Some(value.clone()))
+            parsed.options.overwrite = .Some(false)
+        },
+        "--format" => {
+            match value {
+                "original" | "png" | "jpeg" | "webp" | "avif" => { parsed.options.format = .Some(value.clone()) },
+                _ => { parsed.error = "error.format" },
+            }
+        },
+        "--resize" => {
+            match value {
+                "fit" | "cover" | "scale" | "thumb" => {
+                    parsed.options.resizeEnabled = .Some(true)
+                    parsed.options.resizeMode = .Some("dimensions")
+                    parsed.options.resizeMethod = .Some(value.clone())
+                },
+                _ => { parsed.error = "error.resizeMethod" },
+            }
+        },
+        "--resize-percent" => {
+            parsed.options.resizeEnabled = .Some(true)
+            parsed.options.resizeMode = .Some("percent")
+            parsed.options.resizePercent = .Some(std.num.parse_u64(value) ?? 0)
+        },
+        "--language" => {
+            if value != "en" && value != "vi" && value != "ja" { parsed.error = "cli.language" }
+        },
+        _ => { parsed.error = "cli.unknownOption" },
+    }
+}
+
+priv fn validate_cli(p: CliPatch) -> str {
+    let q = p.quality ?? 1
+    let percent = p.resizePercent ?? 1
+    let w = p.width ?? 1
+    let h = p.height ?? 1
+    if q < 1 || q > 100 { return "error.quality" }
+    if percent < 1 || percent > 100 { return "error.resizePercent" }
+    if w < 1 || w > 32768 || h < 1 || h > 32768 { return "error.dimensions" }
+    if p.resizeEnabled == .Some(true) && p.resizeMode == .Some("dimensions") &&
+        p.resizeMethod != .Some("scale") && w * h > 256000000 { return "error.pixelLimit" }
+    ""
+}
+
+priv fn cli_language(args: Vec<str>) -> Option<str> {
+    let language: Option<str> = .None
+    for i in 0..args.len() {
+        if args[i] == "--" { break }
+        let value = if args[i] == "--language" && i + 1 < args.len() { args[i + 1].clone() }
+            else if args[i].starts_with("--language=") { args[i][11..args[i].len()].clone() }
+            else { "" }
+        if value == "en" || value == "vi" || value == "ja" { language = .Some(value.clone()) }
+    }
+    move language
+}
+
+priv fn parse_cli(args: Vec<str>) -> CliArgs {
+    let parsed = CliArgs {}
+    parsed.options.language = cli_language(args)
+    let positional = false
+    let i: u64 = 0
+    while i < args.len() {
+        let token = args[i].clone()
+        i += 1
+        if positional || token == "-" || !token.starts_with("-") {
+            parsed.paths.push(move token)
+            continue
+        }
+        if token == "--" { positional = true; continue }
+        let sep = token.find("=") ?? token.len()
+        let key = token[0..sep].clone()
+        let inline_value = sep < token.len()
+        match key {
+            "--help" | "-h" | "--overwrite" | "--no-overwrite" | "--webp" | "--no-resize" | "--s3" => {
+                if inline_value { parsed.error = "cli.flagValue" }
+                else {
+                    match key {
+                        "--help" | "-h" => { parsed.help = true },
+                        "--overwrite" => {
+                            parsed.options.overwrite = .Some(true)
+                            parsed.options.outputDirectory = .Some(.None)
+                        },
+                        "--no-overwrite" => { parsed.options.overwrite = .Some(false) },
+                        "--webp" => { parsed.options.format = .Some("webp") },
+                        "--no-resize" => { parsed.options.resizeEnabled = .Some(false) },
+                        "--s3" => { parsed.s3 = true },
+                        _ => (),
+                    }
+                }
+            },
+            "--file" | "--quality" | "--output" | "--format" | "--resize" | "--resize-percent" | "--width" | "--height" | "--language" => {
+                let value = if inline_value { token[sep+1..token.len()].clone() }
+                    else if i < args.len() && !args[i].starts_with("--") { i += 1; args[i-1].clone() }
+                    else { "" }
+                if value.is_empty() { parsed.error = "cli.missingValue" }
+                else { cli_value(mut parsed, key, value) }
+            },
+            _ => { parsed.error = "cli.unknownOption" },
+        }
+        if !parsed.error.is_empty() {
+            parsed.argument = move key
+            return move parsed
+        }
+    }
+    parsed.error = validate_cli(parsed.options)
+    move parsed
+}
+
+@export("ta_cli")
+pub fn cli(args: [u8], mut out: [u8]) -> u64 {
+    let tokens = std.json.decode<Vec<str>>(std.text.from_utf8_slice(args) ?? "") catch { std.json.Bad { .. } => { return 0 } }
+    send_text(std.json.encode(parse_cli(tokens)), mut out)
+}
+
+test "CLI overrides retain explicit false and null, preserving inherited options otherwise" {
+    let p = parse_cli(["--output", "dir", "--overwrite", "--no-resize", "--resize-percent=40", "--no-resize", "--quality=90", "--file=-a", "--", "--s3"])
+    assert p.error.is_empty() && !p.s3
+    assert p.paths == ["-a", "--s3"]
+    assert p.options.quality == .Some(90)
+    let encoded = std.json.encode(p.options)
+    assert encoded.contains(r#""outputDirectory":null"#)
+    assert encoded.contains(r#""resizeEnabled":false"#)
+    assert !encoded.contains("format")
+    assert parse_cli(["--output", "folder"]).options.overwrite == .Some(false)
+}
+
+test "CLI rejects invalid flags before processing without exposing inline values" {
+    assert parse_cli(["--quality=80.5"]).error == "error.quality"
+    assert parse_cli(["--resize", "cover", "--width=32768", "--height=32768"]).error == "error.pixelLimit"
+    assert parse_cli(["--s3=false"]).error == "cli.flagValue"
+    assert parse_cli(["--file", "--help"]).error == "cli.missingValue"
+    let unknown = parse_cli(["--aws-secret=secret", "--language=ja"])
+    assert unknown.error == "cli.unknownOption" && unknown.argument == "--aws-secret"
+    assert unknown.options.language == .Some("ja")
+}

@@ -3,6 +3,19 @@ import { APP_NAME } from './app';
 
 export const LOCALES = ['en', 'vi', 'ja'] as const;
 const messages = {
+  'app.hide': [`Hide ${APP_NAME}`, `Ẩn ${APP_NAME}`, `${APP_NAME}を隠す`],
+  'app.edit': ['Edit', 'Chỉnh sửa', '編集'],
+  'Cut': ['Cut', 'Cắt', 'カット'],
+  'Copy': ['Copy', 'Sao chép', 'コピー'],
+  'Paste': ['Paste', 'Dán', 'ペースト'],
+  'Select All': ['Select All', 'Chọn tất cả', 'すべてを選択'],
+  'preset.title': ['Compression presets', 'Preset nén', '圧縮プリセット'],
+  'preset.quality': ['Quality (1–100)', 'Chất lượng (1–100)', '品質 (1–100)'],
+  'preset.save': ['Save preset…', 'Lưu preset…', 'プリセットを保存…'],
+  'preset.delete': ['Delete preset', 'Xóa preset', 'プリセットを削除'],
+  'preset.replace': ['Replace preset?', 'Thay thế preset?', 'プリセットを置き換えますか？'],
+  'preset.custom': ['Custom', 'Tùy chỉnh', 'カスタム'],
+  'theme.title': ['Theme', 'Chủ đề', 'テーマ'],
   'app.open': [`Open ${APP_NAME}`, `Mở ${APP_NAME}`, `${APP_NAME}を開く`],
   'app.addImages': ['Add Images…', 'Thêm ảnh…', '画像を追加…'],
   'app.settings': ['Settings…', 'Cài đặt…', '設定…'],

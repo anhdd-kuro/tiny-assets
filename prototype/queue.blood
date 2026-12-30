@@ -1,0 +1,287 @@
+namespace prototype
+
+@derive(std.Json)
+priv struct QueueResult {
+    source: str
+    outputPath: str
+    originalBytes: u64
+    outputBytes: u64
+    savedBytes: i64
+    width: u64
+    height: u64
+    skipped: bool
+    outputFingerprint: str = ""
+    @std.Json(omit_empty) remoteLocation: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct QueueJob {
+    id: str
+    source: str
+    name: str
+    originalBytes: u64
+    state: str = "queued"
+    result: Option<QueueResult> = .None
+    error: Option<str> = .None
+    @std.Json(omit_empty) phase: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct Activity {
+    id: str
+    timestamp: str
+    action: str
+    file: Option<str> = .None
+    @std.Json(omit_empty) outputPath: Option<str> = .None
+    @std.Json(omit_empty) originalBytes: Option<u64> = .None
+    @std.Json(omit_empty) outputBytes: Option<u64> = .None
+    @std.Json(omit_empty) error: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct QueueState {
+    jobs: Vec<QueueJob> = []
+    history: Vec<Activity> = []
+    paused: bool = false
+}
+
+@derive(std.Json)
+priv struct QueueEvent {
+    action: str
+    id: str = ""
+    timestamp: str = ""
+    source: str = ""
+    name: str = ""
+    originalBytes: u64 = 0
+    historyAction: str = ""
+    result: Option<QueueResult> = .None
+    error: Option<str> = .None
+}
+
+priv fn activity(e: QueueEvent, action: str, source: str) -> Activity {
+    Activity {
+        id: "${e.id}-$action-${e.timestamp}"
+        timestamp: e.timestamp.clone()
+        action: action.clone()
+        file: if source.is_empty() { .None } else { .Some(source.clone()) }
+    }
+}
+
+priv fn record(mut history: Vec<Activity>, move entry: Activity) {
+    history.insert_top_k(move entry, 500) { a, b => a.timestamp >= b.timestamp }
+}
+
+priv fn failure_key(e: QueueEvent) -> str {
+    if e.error is .Some(key) {
+        if key.starts_with("error.") && key.len() <= 80 {
+            for c in std.bytes.of_str(key) {
+                if !(c == 46 || c >= 65 && c <= 90 || c >= 97 && c <= 122) { return "error.operationFailed" }
+            }
+            return key.clone()
+        }
+    }
+    "error.operationFailed"
+}
+
+priv fn advance(mut job: QueueJob, mut history: Vec<Activity>, e: QueueEvent) {
+    if e.action == "retry" && job.state == "failed" {
+        job.state = "queued"
+        job.error = .None
+        return
+    }
+    if job.state != "processing" { return }
+    if e.action == "fail" {
+        let action = if job.result.is_some() { "uploadFailed" } else { "failed" }
+        let entry = activity(e, action, job.source)
+        entry.error = .Some(failure_key(e))
+        job.error = entry.error.clone()
+        job.state = "failed"
+        record(mut history, move entry)
+        return
+    }
+    if e.action != "upload" && e.action != "complete" { return }
+    if e.result is .Some(result) {
+        if result.source != job.source { return }
+        if job.result.is_none() {
+            let action = if result.skipped { "skipped" } else { "compressed" }
+            let entry = activity(e, action, job.source)
+            entry.outputPath = .Some(result.outputPath.clone())
+            entry.originalBytes = .Some(result.originalBytes)
+            entry.outputBytes = .Some(result.outputBytes)
+            record(mut history, move entry)
+        }
+        job.result = e.result.clone()
+    }
+    if job.result is .Some(result) {
+        if e.action == "upload" {
+            job.phase = .Some("uploading")
+            return
+        }
+        if result.remoteLocation.is_some() {
+            let entry = activity(e, "uploaded", job.source)
+            entry.outputPath = .Some(result.outputPath.clone())
+            record(mut history, move entry)
+        }
+        job.state = "completed"
+    }
+}
+
+priv fn transition(mut s: QueueState, e: QueueEvent) {
+    match e.action {
+        "pause" => { s.paused = true },
+        "resume" => { s.paused = false },
+        "clearHistory" => { s.history.clear() },
+        "clear" => { s.jobs.retain { job => job.state == "queued" || job.state == "processing" } },
+        "remove" => { s.jobs.retain { job => job.id != e.id || job.state == "processing" } },
+        "history" => {
+            let entry = activity(e, e.historyAction, e.source)
+            if e.error.is_some() { entry.error = .Some(failure_key(e)) }
+            record(mut s.history, move entry)
+        },
+        "enqueue" => {
+            if e.id.is_empty() || e.source.is_empty() { return }
+            for job in s.jobs {
+                if job.id == e.id || (job.source == e.source && (job.state == "queued" || job.state == "processing")) { return }
+            }
+            s.jobs.push(QueueJob { id: e.id.clone(), source: e.source.clone(), name: e.name.clone(), originalBytes: e.originalBytes })
+            let action = if e.historyAction == "watchDetected" { "watchDetected" } else { "detected" }
+            record(mut s.history, activity(e, action, e.source))
+        },
+        "start" => {
+            if s.paused { return }
+            for job in s.jobs {
+                if job.state == "processing" { return }
+            }
+            for job in mut s.jobs {
+                if job.state == "queued" {
+                    if !e.id.is_empty() && job.id != e.id { return }
+                    job.state = "processing"
+                    job.phase = if job.result.is_some() { .Some("uploading") } else { .Some("compressing") }
+                    return
+                }
+            }
+        },
+        _ => {
+            for job in mut s.jobs {
+                if job.id == e.id {
+                    advance(mut job, mut s.history, e)
+                    return
+                }
+            }
+        },
+    }
+}
+
+// A short buffer receives no partial JSON. Retry the same event using the returned size.
+@export("ta_queue")
+pub fn queue(state: [u8], event: [u8], mut out: [u8]) -> u64 {
+    let s = std.json.decode<QueueState>(std.text.from_utf8_slice(state) ?? "") catch { std.json.Bad { .. } => { return 0 } }
+    let e = std.json.decode<QueueEvent>(std.text.from_utf8_slice(event) ?? "") catch { std.json.Bad { .. } => { return 0 } }
+    transition(mut s, e)
+    let encoded = std.json.encode(s)
+    if out.len() >= encoded.len() {
+        for i in 0..encoded.len() { out[i] = encoded.byte(i) }
+    }
+    encoded.len()
+}
+
+test "queue accepts minimal state" {
+    let s = std.json.decode<QueueState>("{}")?
+    transition(mut s, QueueEvent { action: "enqueue", id: "a", source: "/a" })
+    assert s.jobs.len() == 1
+}
+
+test "pause finishes active upload and retry preserves compressed output" {
+    let s = QueueState {}
+    transition(mut s, QueueEvent {action:"enqueue", id:"a", source:"/a", historyAction:"watchDetected"})
+    transition(mut s, QueueEvent {action:"enqueue", id:"b", source:"/a"})
+    transition(mut s, QueueEvent {action:"enqueue", id:"c", source:"/c"})
+    transition(mut s, QueueEvent {action:"start"})
+    transition(mut s, QueueEvent {action:"start"})
+    assert s.jobs.len() == 2 && s.jobs[1].state == "queued"
+    transition(mut s, QueueEvent {action:"pause"})
+    transition(mut s, QueueEvent {action:"remove", id:"a"})
+    let r = QueueResult { source:"/a", outputPath:"/b", originalBytes:7, outputBytes:10, savedBytes:-3, width:5, height:5, skipped:false }
+    transition(mut s, QueueEvent {action:"upload", id:"a", result:.Some(r.clone())})
+    transition(mut s, QueueEvent {action:"fail", id:"a", error:.Some("sensitive")})
+    assert s.history[0].action == "uploadFailed"
+    assert s.history[1].action == "compressed"
+    assert s.history[3].action == "watchDetected"
+    assert !std.json.encode(s).contains("sensitive")
+    transition(mut s, QueueEvent {action:"retry", id:"a"})
+    transition(mut s, QueueEvent {action:"start"})
+    assert s.jobs[0].state == "queued"
+    transition(mut s, QueueEvent {action:"resume"})
+    transition(mut s, QueueEvent {action:"start"})
+    assert s.jobs[0].phase == .Some("uploading")
+    r.remoteLocation = .Some("s3://bucket/key")
+    transition(mut s, QueueEvent {action:"complete", id:"a", result:.Some(move r)})
+    assert s.history.len() == 5 && s.history[0].action == "uploaded"
+    transition(mut s, QueueEvent {action:"clear"})
+    assert s.jobs.len() == 1 && s.jobs[0].id == "c"
+    transition(mut s, QueueEvent {action:"clearHistory"})
+    assert s.history.is_empty()
+}
+
+test "queue wire format preserves null job fields and rejects malformed events" {
+    let dst = Vec.filled(4096, 0u8)
+    let written = queue(std.bytes.of_str("{}"), std.bytes.of_str(r#"{"action":"enqueue","id":"p","source":"/photo.png"}"#), mut dst)
+    assert written > 0 && written <= dst.len()
+    let json = std.text.from_utf8_slice(dst[0..written])?
+    assert json.contains(r#""result":null"#)
+    assert json.contains(r#""error":null"#)
+    let response = std.json.decode<QueueState>(json)?
+    assert response.jobs[0].source == "/photo.png"
+    assert queue(std.bytes.of_str("{}"), std.bytes.of_str("bad"), mut dst) == 0
+}
+
+@derive(Copy, std.Json)
+priv struct Summary {
+    pending: u64 = 0
+    failed: u64 = 0
+    completed: u64 = 0
+    saved: u64 = 0
+    original: u64 = 0
+    active: bool = false
+}
+
+priv fn summarize(s: QueueState) -> Summary {
+    let summary = Summary {}
+    for job in s.jobs {
+        match job.state {
+            "queued" => { summary.pending += 1 },
+            "processing" => { summary.active = true },
+            "failed" => { summary.failed += 1 },
+            "completed" => {
+                summary.completed += 1
+                if job.result is .Some(result) {
+                    summary.original += result.originalBytes
+                    if result.savedBytes > 0 { summary.saved += result.savedBytes.to_u64() }
+                }
+            },
+            _ => {},
+        }
+    }
+    summary
+}
+
+@export("ta_summary")
+pub fn queue_summary(state: [u8], mut out: [u8]) -> u64 {
+    let s = std.json.decode<QueueState>(std.text.from_utf8_slice(state) ?? "") catch { std.json.Bad { .. } => { return 0 } }
+    let text = std.json.encode(summarize(s))
+    if text.len() > out.len() { return 0 }
+    for i in 0..text.len() { out[i] = text.byte(i) }
+    text.len()
+}
+
+test "one input ends in one completion even when the output grows" {
+    let s = QueueState {}
+    transition(mut s, QueueEvent {action:"enqueue", id:"a", source:"/a"})
+    transition(mut s, QueueEvent {action:"start"})
+    let result = QueueResult {source:"/a", outputPath:"/b", originalBytes:5, outputBytes:8,
+        savedBytes:-3, width:2, height:2, skipped:false}
+    transition(mut s, QueueEvent {action:"complete", id:"a", result:.Some(move result)})
+    transition(mut s, QueueEvent {action:"start"})
+    let summary = summarize(s)
+    assert !summary.active && summary.completed == 1 && summary.saved == 0
+}

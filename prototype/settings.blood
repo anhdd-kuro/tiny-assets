@@ -1,0 +1,124 @@
+namespace prototype
+
+// A preset deliberately excludes write permissions, credentials and filesystem paths.
+@derive(std.Json)
+priv struct Preset {
+    quality: u64 = 80
+    format: str = "original"
+    resizeEnabled: bool = false
+    resizeMode: str = "dimensions"
+    resizePercent: u64 = 50
+    resizeMethod: str = "fit"
+    width: u64 = 1200
+    height: u64 = 1200
+}
+
+priv fn valid_preset(p: Preset) -> bool {
+    p.quality >= 1 && p.quality <= 100 && p.resizePercent >= 1 && p.resizePercent <= 100 &&
+    p.width >= 1 && p.height >= 1 && p.width <= 32768 && p.height <= 32768 &&
+    (p.resizeMode == "percent" || p.resizeMode == "dimensions") &&
+    (p.resizeMethod == "fit" || p.resizeMethod == "cover" || p.resizeMethod == "scale" || p.resizeMethod == "thumb") &&
+    (p.format == "original" || p.format == "jpeg" || p.format == "webp" || p.format == "avif" || p.format == "png")
+}
+
+priv fn send_text(text: str, mut out: [u8]) -> u64 {
+    if text.len() <= out.len() {
+        for i in 0..text.len() { out[i] = text.byte(i) }
+    }
+    text.len()
+}
+
+@export("ta_preset")
+pub fn preset(settings: [u8], mut out: [u8]) -> u64 {
+    let p = std.json.decode<Preset>(std.text.from_utf8_slice(settings) ?? "") catch { std.json.Bad { .. } => { return 0 } }
+    if !valid_preset(p) { return 0 }
+    send_text(std.json.encode(p), mut out)
+}
+
+test "preset does not grant overwrite or inherit cloud access" {
+    let p = std.json.decode<Preset>(r#"{"quality":67,"overwrite":true,"s3Enabled":true}"#)?
+    assert p.quality == 67
+    assert !std.json.encode(p).contains("overwrite")
+    assert !valid_preset(Preset { quality: 0 })
+}
+
+// Native form schema: pane | control | key | label | options.
+priv fn form() -> str {
+    """
+images|presets|presets|preset.title
+images|segments|quality|settings.quality|95:settings.qualityLight,80:settings.qualityBalanced,60:settings.qualityStrong
+images|number|quality|preset.quality
+images|choice|format|settings.format|original:settings.originalFormat,png:PNG,jpeg:JPEG,webp:WebP,avif:AVIF
+images|toggle|resizeEnabled|settings.resize
+images|choice|resizeMode|settings.resizeMode|dimensions:settings.resizeDimensionsMode,percent:settings.resizePercentMode
+images|number|resizePercent|settings.resizePercent
+images|choice|resizeMethod|settings.method|fit:settings.method.fit,cover:settings.method.cover,scale:settings.method.scale,thumb:settings.method.thumb
+images|number|width|settings.width
+images|number|height|settings.height
+images|toggle|overwrite|settings.overwrite
+images|folder|outputDirectory|settings.outputFolder
+automation|folder|watchPath|watch.heading
+automation|toggle|watchEnabled|watch.start
+automation|toggle|cornerEnabled|corner.enabled
+automation|choice|cornerMode|corner.mode|always:corner.always,nearby:corner.nearby
+automation|choice|dropCorner|corner.position|topRight:corner.topRight,topLeft:corner.topLeft,bottomRight:corner.bottomRight,bottomLeft:corner.bottomLeft,topCenter:corner.topCenter
+automation|toggle|notificationsEnabled|notifications.enabled
+automation|button|testNotification|notifications.test
+automation|button|openNotificationSettings|notifications.openSettings
+automation|button|refreshNotificationDiagnostics|notificationDiagnostics.refresh
+automation|button|revealNotificationLogs|notificationDiagnostics.logs
+general|choice|language|settings.language|vi:Tiếng Việt,en:English,ja:日本語
+general|choice|theme|theme.title|classic:Tiny Assets,blood:Blood
+general|choice|backgroundStyle|settings.background|gradient:settings.background.gradient,solid:settings.background.solid
+general|toggle|glassEnabled|settings.glass
+general|slider|glassOpacity|settings.glassOpacity
+cloud|toggle|s3Enabled|s3.enabled
+cloud|text|s3Region|s3.region
+cloud|text|s3Bucket|s3.bucket
+cloud|text|s3Prefix|s3.prefix
+cloud|secret|accessKeyId|s3.accessKeyId
+cloud|secret|secretAccessKey|s3.secretAccessKey
+cloud|secret|sessionToken|s3.sessionToken
+cloud|button|saveS3Credentials|s3.saveCredentials
+history|button|clearHistory|history.clearAction
+"""
+}
+
+priv fn form_rows(pane: str, settings: [u8]) -> str {
+    let s = std.json.Cursor.new(settings)
+    let percent = (s.str_or("resizeMode","dimensions") ?? "dimensions") == "percent"
+    let scale = (s.str_or("resizeMethod","fit") ?? "fit") == "scale"
+    let rows = ""
+    for row in form().lines() {
+        let parts = row.split("|")
+        if parts.len() < 4 || parts[0] != pane { continue }
+        let disabled = false
+        match parts[2] {
+            "resizeMode" | "resizePercent" | "width" | "height" | "resizeMethod" => {
+                if parts[2] == "resizePercent" && !percent { continue }
+                if percent && parts[2] != "resizeMode" && parts[2] != "resizePercent" { continue }
+                if scale && parts[2] == "height" { continue }
+                disabled = !(s.bool_or("resizeEnabled", false) ?? false)
+            },
+            "cornerMode" | "dropCorner" => { disabled = !(s.bool_or("cornerEnabled", true) ?? true) },
+            "glassOpacity" => { disabled = !(s.bool_or("glassEnabled", false) ?? false) },
+            _ => {},
+        }
+        if disabled { rows.push("disabled") }
+        rows.push(row)
+        rows.push("\n")
+    }
+    rows
+}
+
+@export("ta_form")
+pub fn native_form(pane: [u8], settings: [u8], mut out: [u8]) -> u64 {
+    send_text(form_rows(std.text.from_utf8_slice(pane) ?? "",settings),mut out)
+}
+
+test "percent and scale expose only relevant dimensions" {
+    let percent = form_rows("images",std.bytes.of_str(r#"{"resizeEnabled":true,"resizeMode":"percent"}"#))
+    assert percent.contains("|resizePercent|") && !percent.contains("|width|")
+    let scale = form_rows("images",std.bytes.of_str(r#"{"resizeEnabled":true,"resizeMethod":"scale"}"#))
+    assert !scale.contains("|height|") && scale.contains("|width|")
+}

@@ -1,26 +1,42 @@
-# Tiny Assets thử nghiệm với Blood
+# Tiny Assets trên Blood
 
-Bản thử local trên macOS Apple Silicon, Blood 0.0.27, Xcode Command Line Tools và dependencies của repo. Từ thư mục gốc chạy `pnpm install --frozen-lockfile` khi chưa cài dependencies.
+Bản native cho macOS Apple Silicon chạy bằng Blood 0.0.27, AppKit và libvips. Bundle không cần Electron, WebView hay Node khi chạy. Đây là bản thử local, ký ad-hoc. Bản Electron vẫn dùng quy trình build cũ.
+
+## Chạy từ thư mục gốc
+
+Cài Blood, Xcode Command Line Tools và dependencies của repo với `pnpm install --frozen-lockfile`. Dùng macOS 15 trở lên cho toolchain Blood.
 
 ```sh
-node prototype/build.ts
-./prototype/bin/tiny-assets
+node --import tsx prototype/build.ts
+open "prototype/bin/Tiny Assets.app"
 ```
 
-Thả file vào cửa sổ hoặc chọn bằng ⌘O. Truyền một hoặc nhiều đường dẫn cho binary để dùng CLI. Chỉ nhận file ảnh tĩnh PNG, JPEG, WebP và AVIF có đuôi khớp với header. AVIF cần major brand avif. Quality cố định 80. Ảnh nhỏ hơn sau nén được lưu cạnh file gốc, ví dụ `anh.jpg.tiny.jpg`, rồi `anh.jpg.tiny-1.jpg` khi trùng tên. CLI trả 2 khi có lỗi, 0 nếu lưu thành công hoặc bỏ qua vì không giảm dung lượng.
-
-- Blood chọn encoder, kiểm tra header, quyết định bỏ qua, xác minh qua libvips và chọn tên file.
-- C nối ABI của libvips, xử lý file và gọi thư viện tĩnh Blood. AppKit dùng Objective-C cho cửa sổ, kéo thả và file picker.
-- Build sao chép dylib từ Sharp và logo hiện tại vào bin. Giữ các file đó cạnh binary. Chỉ dùng local, chưa đóng gói để phát hành.
-- Chưa có resize, đổi format, Settings, watcher, S3, menu bar hoặc vùng thả nổi. Chưa kiểm tra toàn bộ profile màu hay các biến thể codec.
-
-## Kiểm tra
+Bản này dùng cùng bundle ID và thư mục dữ liệu Tiny PNG với bản Homebrew. Thoát bản đang dùng trước khi chạy để tránh hai tiến trình cùng theo dõi và ghi file. Để thử độc lập, dùng profile tạm từ Terminal.
 
 ```sh
+TINY_ASSETS_DATA="$(mktemp -d)" "prototype/bin/Tiny Assets.app/Contents/MacOS/tiny-assets"
+```
+
+- Mở Cài đặt bằng ⌘, rồi chọn Chung → Chủ đề → Blood. Nền xanh là mặc định.
+- Trong Ảnh, chỉnh chất lượng, định dạng và resize rồi chọn Lưu preset. Chọn lại tên để áp dụng. Cần xác nhận khi thay thế hoặc xóa. Preset không lưu quyền ghi đè, đường dẫn hay thông tin S3.
+- Thả ảnh, thư mục hoặc nhấn ⌘O. File nhỏ hơn được lưu cùng thư mục với hậu tố -tinified. Đổi định dạng hoặc resize có thể làm tăng dung lượng. Chỉ thay ảnh gốc nếu đã bật ghi đè, định dạng khớp và file chưa đổi.
+- Cấu hình upload dùng mục Keychain riêng. Nhập lại credentials khi muốn dùng S3. Bản native không đọc credentials của Electron. CLI chỉ dùng biến môi trường AWS khi có --s3.
+- Đóng cửa sổ vẫn giữ menu bar và watcher. ⌘Q thoát app.
+
+## CLI và kiểm tra
+
+```sh
+"prototype/bin/Tiny Assets.app/Contents/MacOS/tiny-assets" --help
 (cd prototype && blood check && blood lint && blood test)
 node prototype/qa.ts
+node --import tsx prototype/qa-ui.ts
 node prototype/benchmark.ts --electron
-node prototype/benchmark.ts --electron --blood-first
 ```
 
-QA dùng pasteboard riêng, gọi handler nhận file trong AppKit. Benchmark tạo bốn ảnh RGB 960 × 640 trong thư mục tạm, so sánh từng byte và tính RMSE trên RGBA đã decode. Đo thời gian từ khi khởi động đến lúc thoát và peak RSS bằng /usr/bin/time. Với --electron, chạy compressFile hiện tại trong Electron main process, không mở renderer. Mặc định chạy bằng Node. Phía Blood dùng CLI. Kết quả gồm chi phí khởi động, không đại diện cho RAM toàn bộ GUI.
+QA dùng profile và ảnh tạm. Test kéo thả gọi handler với pasteboard riêng. QA UI tạo app riêng, kiểm tra Settings, theme, preset và panel, sau đó xóa app QA. Benchmark so từng byte trên bốn ảnh RGB 960 × 640, đo thời gian gồm khởi động và peak RSS của Electron main và CLI native. Không đo toàn bộ GUI.
+
+## Phạm vi triển khai
+
+Blood xử lý cấu hình codec, kích thước ảnh, quy tắc ghi, queue, lịch sử, CLI, preset, form Settings, màu và vị trí vùng thả. Objective-C dựng cửa sổ và control AppKit, điều phối vòng đời app, file, watcher, Keychain, thông báo và S3 qua libcurl. C nối ABI libvips. TypeScript dùng khi build và test, tái sử dụng tên, bản dịch, cấu hình mặc định và tài nguyên của Tiny Assets.
+
+Chưa xác nhận giao diện khớp từng pixel với 0.1.9, các bản macOS cũ, upload AWS thật, lưu credentials trên Keychain hay hiển thị banner thực tế. Chưa thay thế quy trình phát hành Homebrew.

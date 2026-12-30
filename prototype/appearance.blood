@@ -1,0 +1,49 @@
+namespace prototype
+
+// Shared visual tokens for AppKit surfaces, in sRGB.
+@derive(Copy, std.Json)
+priv struct Palette {
+    base: u64 = 0x1e3932
+    middle: u64 = 0x2b5148
+    end: u64 = 0x006241
+    accent: u64 = 0x00754a
+    tint: u64 = 0xd4e9e2
+    canvas: u64 = 0x142923
+}
+
+@export("ta_palette")
+pub fn palette(red: bool, mut out: [u8]) -> u64 {
+    let colors = if red { Palette { base: 0x451421, middle: 0x78223b, end: 0xab1338,
+        accent: 0xac1d42, tint: 0xffdae2, canvas: 0x28151d } } else { Palette {} }
+    send_text(std.json.encode(colors), mut out)
+}
+
+// AppKit uses a bottom-left origin. A drag may enter the menu bar above the work area.
+@export("ta_corner")
+pub fn corner(position: [u8], area: [f64], point: [f64], nearby: bool, mut rect: [f64]) -> bool {
+    if area.len() != 4 || point.len() != 2 || rect.len() != 4 || area[2] <= 0.0 || area[3] <= 0.0 { return false }
+    let key = std.text.from_utf8_slice(position) ?? ""
+    let center = key == "topCenter"
+    let top = key.starts_with("top")
+    let right = key.ends_with("Right")
+    let x = area[0] + if center { area[2] / 2.0 } else if right { area[2] } else { 0.0 }
+    let y = area[1] + if top { area[3] } else { 0.0 }
+    let dx = point[0] - x
+    let dy = point[1] - y
+    let radius = if center { 220.0 } else { 180.0 }
+    if nearby && dx*dx + dy*dy > radius*radius { return false }
+    rect[0] = x + if center { -160.0 } else if right { -132.0 } else { 20.0 }
+    rect[1] = y + if center { -88.0 } else if top { -124.0 } else { 20.0 }
+    rect[2] = if center { 320.0 } else { 112.0 }
+    rect[3] = if center { 80.0 } else { 104.0 }
+    true
+}
+
+test "notch reveal accepts menu bar on a left display but ignores distant drags" {
+    let rect: Vec<f64> = [0.0,0.0,0.0,0.0]
+    let area: Vec<f64> = [-1440.0,30.0,1440.0,830.0]
+    let pos = std.bytes.of_str("topCenter")
+    assert corner(pos, area, [-720.0,875.0], true, mut rect)
+    assert rect[0] == -880.0 && rect[1] == 772.0
+    assert !corner(pos, area, [-720.0,500.0], true, mut rect)
+}

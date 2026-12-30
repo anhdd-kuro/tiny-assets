@@ -1,16 +1,18 @@
 // Run from the repository root with node prototype/benchmark.ts (macOS).
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import sharp from 'sharp';
 import { createRequire } from 'node:module';
 
 const root = resolve(import.meta.dirname, '..');
-const binary = join(import.meta.dirname, 'bin', 'tiny-assets');
+const binary = join(import.meta.dirname, 'bin/Tiny Assets.app/Contents/MacOS/tiny-assets');
 const dir = await mkdtemp(join(tmpdir(), 'tiny-assets-'));
+const env = { ...process.env, TINY_ASSETS_DATA: join(dir, 'profile'), NODE_PATH: join(root, 'node_modules') };
+const output = join(dir, 'candidate');
 const width = 960, height = 640;
 
 async function fixtures() {
@@ -33,7 +35,7 @@ async function fixtures() {
 function measure(label: string, command: string, args: string[]) {
   const start = performance.now();
   const run = spawnSync('/usr/bin/time', ['-l', command, ...args], {
-    timeout: 90000, encoding: 'utf8', env: { ...process.env, NODE_PATH: join(root, 'node_modules') },
+    timeout: 90000, encoding: 'utf8', env,
   });
   const ms = performance.now() - start;
   if (run.error) throw run.error;
@@ -78,37 +80,39 @@ try {
     `, resolveDir: root },
     bundle: true, platform: 'node', external: ['sharp', 'electron'], outfile: worker,
   });
+  await mkdir(output);
   const inputs = await fixtures();
+  const args = ['--quality', '80', '--output', output, ...inputs];
   const originals = await Promise.all(inputs.map(file => readFile(file)));
   const baselineOnly = process.argv.includes('--baseline');
   const first = process.argv.includes('--blood-first') && !baselineOnly;
-  if (first) measure('Blood + libvips', binary, inputs);
+  if (first) measure('Blood + libvips', binary, args);
   if (electron) measure('Electron main + sharp', createRequire(import.meta.url)('electron'), [worker, ...inputs]);
   else measure('Node + sharp', process.execPath, [worker, ...inputs]);
-  if (!baselineOnly && !first) measure('Blood + libvips', binary, inputs);
+  if (!baselineOnly && !first) measure('Blood + libvips', binary, args);
   const rows = [];
   for (const [i, file] of inputs.entries()) {
     assert((await readFile(file)).equals(originals[i]), 'Source modified');
     const ext = extname(file);
     const baseline = await compare(originals[i], file.slice(0, -ext.length) + '-tinified' + ext);
-    const candidate = baselineOnly ? null : await compare(originals[i], file + '.tiny' + ext);
+    const candidate = baselineOnly ? null : await compare(originals[i], join(output, basename(file, ext) + '-tinified' + ext));
     if (candidate) {
       const reference = await readFile(file.slice(0, -ext.length) + '-tinified' + ext);
-      assert(reference.equals(await readFile(file + '.tiny' + ext)), 'Encoder outputs differ for ' + ext);
+      assert(reference.equals(await readFile(join(output, basename(file, ext) + '-tinified' + ext))), 'Encoder outputs differ for ' + ext);
     }
     rows.push({ ext, input: originals[i].length, sharpBytes: baseline.bytes, sharpRMSE: baseline.rgbaRMSE,
       bloodBytes: candidate?.bytes, bloodRMSE: candidate?.rgbaRMSE });
   }
   console.table(rows);
   if (!baselineOnly) {
-    const sentinel = inputs[0] + '.tiny.png';
+    const sentinel = join(output, basename(inputs[0], '.png') + '-tinified.png');
     await writeFile(sentinel, 'keep me');
-    const before = await readdir(dir);
-    execFileSync(binary, [inputs[0]]);
+    const before = await readdir(output);
+    execFileSync(binary, ['--output', output, inputs[0]], { env });
     assert.equal(await readFile(sentinel, 'utf8'), 'keep me');
-    const extra = (await readdir(dir)).filter(name => !before.includes(name));
+    const extra = (await readdir(output)).filter(name => !before.includes(name));
     assert.equal(extra.length, 1);
-    await compare(originals[0], join(dir, extra[0]));
+    await compare(originals[0], join(output, extra[0]));
     assert((await readFile(inputs[0])).equals(originals[0]));
     console.log('Collision and source preservation passed.');
   }

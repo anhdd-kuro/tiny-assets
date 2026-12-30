@@ -1,0 +1,276 @@
+#import "app.h"
+extern int vips_init(const char *);
+extern void vips_cache_set_max(int);
+static NSDictionary *config;
+static Tiny *app;
+static id JSON(NSData *data) {
+    return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+}
+static NSData *Bytes(id value) { return [NSJSONSerialization dataWithJSONObject:value options:0 error:nil]; }
+static id Read(NSString *path) { return JSON([NSData dataWithContentsOfFile:path]); }
+NSDictionary *TALocale(void) { return config[@"translations"][app.settings[@"language"]]; }
+NSString *Tr(NSString *key) { return config[@"translations"][app.settings[@"language"]?:@"vi"][key] ?: key; }
+NSString *TASize(long long bytes) { return [NSByteCountFormatter stringFromByteCount:bytes countStyle:NSByteCountFormatterCountStyleFile]; }
+NSDictionary *Preset(NSDictionary *settings) {
+    NSData *d = Bytes(settings);
+    uint8_t out[2048];
+    size_t n = ta_preset(d.bytes,d.length,out,sizeof out);
+    return n && n <= sizeof out ? JSON([NSData dataWithBytes:out length:n]) : nil;
+}
+static id Value(id value) { return value == NSNull.null ? nil : value; }
+
+@implementation Tiny
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    _directory = NSProcessInfo.processInfo.environment[@"TINY_ASSETS_DATA"] ?:
+        [[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support"] stringByAppendingPathComponent:config[@"directory"]];
+    _settings = [config[@"defaults"] mutableCopy];
+    NSDictionary *stored = Read([_directory stringByAppendingPathComponent:@"settings.json"]);
+    if ([stored isKindOfClass:NSDictionary.class]) {
+        for (NSString *k in _settings.allKeys) {
+            id v = stored[k], base = _settings[k];
+            if (!v) continue;
+            if (base == NSNull.null) {
+                if ([v isKindOfClass:NSString.class] && [v isAbsolutePath]) _settings[k]=v;
+            } else if ([base isKindOfClass:NSString.class] && [v isKindOfClass:NSString.class]) _settings[k]=v;
+            else if ([base isKindOfClass:NSNumber.class] && [v isKindOfClass:NSNumber.class] &&
+                     (CFGetTypeID((__bridge CFTypeRef)base)==CFGetTypeID((__bridge CFTypeRef)v))) _settings[k]=v;
+        }
+    }
+    if ([_settings[@"glassOpacity"] integerValue]<20 || [_settings[@"glassOpacity"] integerValue]>100) _settings[@"glassOpacity"]=@70;
+    if (![@[@"topCenter",@"topRight",@"topLeft",@"bottomRight",@"bottomLeft"] containsObject:_settings[@"dropCorner"]]) _settings[@"dropCorner"]=@"topRight";
+    if (!Preset(_settings)) [_settings addEntriesFromDictionary:Preset(config[@"defaults"])];
+    if (!config[@"translations"][_settings[@"language"]]) _settings[@"language"]=@"vi";
+    if ([_settings[@"overwrite"] boolValue]) _settings[@"outputDirectory"]=NSNull.null;
+    id history = Read([_directory stringByAppendingPathComponent:@"history.json"]);
+    _queue = @{@"jobs":@[],@"history":[history isKindOfClass:NSArray.class]?history:@[],@"paused":@NO};
+    NSData *initial=Bytes(_queue);
+    uint8_t summary[512];
+    if (!ta_summary(initial.bytes,initial.length,summary,sizeof summary)) {
+        _queue=@{@"jobs":@[],@"history":@[],@"paused":@NO};
+        _notice=Tr(@"error.historyInvalid");
+    }
+    id saved = Read([_directory stringByAppendingPathComponent:@"presets.json"]);
+    _presets = [NSMutableDictionary dictionary];
+    if ([saved isKindOfClass:NSDictionary.class]) for (NSString *name in saved)
+        if ([saved[name] isKindOfClass:NSDictionary.class] && Preset(saved[name])) _presets[name]=Preset(saved[name]);
+    for (NSString *name in [_presets.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)])
+        if ([_presets[name] isEqual:Preset(_settings)]) { _selectedPreset=name; break; }
+    _pane=@"images";
+    _secrets=[NSMutableDictionary dictionary];
+    return self;
+}
+- (void)persist:(id)value file:(NSString *)name {
+    [NSFileManager.defaultManager createDirectoryAtPath:_directory withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
+    NSString *path = [_directory stringByAppendingPathComponent:name];
+    if (![Bytes(value) writeToFile:path atomically:YES]) _notice=Tr(@"error.operationFailed");
+    else [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:path error:nil];
+}
+- (void)dispatch:(NSString *)action values:(NSDictionary *)values {
+    NSMutableDictionary *event=[values mutableCopy];
+    event[@"action"]=action;
+    if ([action isEqual:@"enqueue"] || [action isEqual:@"history"]) event[@"id"]=event[@"id"] ?: NSUUID.UUID.UUIDString;
+    event[@"timestamp"]=[NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:[NSTimeZone timeZoneForSecondsFromGMT:0] formatOptions:NSISO8601DateFormatWithInternetDateTime|NSISO8601DateFormatWithFractionalSeconds];
+    NSData *a=Bytes(_queue), *b=Bytes(event);
+    NSMutableData *out=[NSMutableData dataWithLength:a.length+4096];
+    size_t n=ta_queue(a.bytes,a.length,b.bytes,b.length,out.mutableBytes,out.length);
+    if (n>out.length) {
+        out.length=n;
+        n=ta_queue(a.bytes,a.length,b.bytes,b.length,out.mutableBytes,out.length);
+    }
+    if (!n || n>out.length) { _notice=Tr(@"error.historyInvalid"); return; }
+    out.length=n;
+    NSDictionary *next=JSON(out);
+    if (![next[@"history"] isEqual:_queue[@"history"]]) [self persist:next[@"history"] file:@"history.json"];
+    _queue=next;
+}
+- (void)enqueue:(NSArray *)paths watch:(BOOL)watch {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSArray *files=TAFiles(paths);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.notice=files.count ? nil : Tr(@"error.noImages");
+            for (NSString *file in files) {
+                NSDictionary *attrs=[NSFileManager.defaultManager attributesOfItemAtPath:file error:nil];
+                [self dispatch:@"enqueue" values:@{@"source":file,@"name":file.lastPathComponent,@"originalBytes":attrs[NSFileSize]?:@0,@"historyAction":watch?@"watchDetected":@"detected"}];
+            }
+            [self pump];
+        });
+    });
+}
+- (void)finish:(NSString *)identifier result:(NSDictionary *)result {
+    if (result[@"error"]) {
+        _failed++;
+        [self dispatch:@"fail" values:@{@"id":identifier,@"error":result[@"error"]}];
+    } else {
+        _completed++;
+        _savings+=MAX(0,[result[@"savedBytes"] longLongValue]);
+        if (![result[@"skipped"] boolValue]) _saved++;
+        [self dispatch:@"complete" values:@{@"id":identifier,@"result":result}];
+    }
+    _running=NO;
+    // Never re-run a job if its completion event was rejected.
+    for (NSDictionary *job in _queue[@"jobs"]) {
+        if ([job[@"state"] isEqual:@"processing"]) {
+            if (_testing) exit(2);
+            [self dispatch:@"fail" values:@{@"id":identifier, @"error":@"error.operationFailed"}];
+            [self render]; return;
+        }
+    }
+    [self pump];
+}
+- (void)pump {
+    if (_running) { [self render]; return; }
+    for (NSDictionary *job in _queue[@"jobs"]) if ([job[@"state"] isEqual:@"processing"]) return;
+    [self dispatch:@"start" values:@{}];
+    [self render];
+    for (NSDictionary *job in _queue[@"jobs"]) if ([job[@"state"] isEqual:@"processing"]) {
+        _running=YES;
+        NSDictionary *options=[_settings copy];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+            NSDictionary *result=Value(job[@"result"]) ?: TACompress(job[@"source"],options);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (result[@"outputPath"]) [self.services command:@"ignore" args:@{@"path":result[@"outputPath"],@"outputFingerprint":result[@"outputFingerprint"]}];
+                if (!result[@"error"] && [options[@"s3Enabled"] boolValue]) {
+                    [self dispatch:@"upload" values:@{@"id":job[@"id"],@"result":result}];
+                    [self render];
+                    [self.services command:@"upload" args:@{@"id":job[@"id"],@"result":result,@"settings":options}];
+                } else [self finish:job[@"id"] result:result];
+            });
+        });
+        return;
+    }
+    if (_testing) {
+        printf("%ld saved · %ld skipped · %ld failed\n",(long)_saved,(long)(_completed-_saved),(long)_failed);
+        exit(_failed||!_completed);
+    }
+    if (_completed+_failed && ![_queue[@"paused"] boolValue]) {
+        NSString *body=[[[Tr(@"notifications.body") stringByReplacingOccurrencesOfString:@"{completed}" withString:@(_completed).stringValue] stringByReplacingOccurrencesOfString:@"{failed}" withString:@(_failed).stringValue] stringByReplacingOccurrencesOfString:@"{saved}" withString:TASize(MAX(0,_savings))];
+        _completed=_failed=_saved=_savings=0;
+        if ([_settings[@"notificationsEnabled"] boolValue]) [_services command:@"notify" args:@{@"title":Tr(@"notifications.title"),@"body":body}];
+    }
+}
+- (void)watch:(BOOL)on {
+    BOOL ok=on && Value(_settings[@"watchPath"]) && [[_services command:@"startWatch" args:_settings] boolValue];
+    if (!ok) [_services command:@"stopWatch" args:@{}];
+    _settings[@"watchEnabled"]=@(ok);
+    if (on && !ok) _notice=Tr(@"error.watchDirectory");
+    [self dispatch:@"history" values:@{@"historyAction":ok?@"watchStarted":on?@"watchFailed":@"watchStopped",@"source":Value(_settings[@"watchPath"])?:@""}];
+    [self changed];
+}
+- (void)changed {
+    [self persist:_settings file:@"settings.json"];
+    [self menu]; [self render]; [self settingsView];
+}
+- (void)show { [_window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; }
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag { [self show]; return NO; }
+- (void)applicationWillTerminate:(NSNotification *)note { TAStopCorner(); [_services command:@"stopWatch" args:@{}]; }
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    NSDictionary *env=NSProcessInfo.processInfo.environment;
+    _testing=env[@"TINY_ASSETS_QA_DROP"]!=nil && env[@"TINY_ASSETS_DATA"]!=nil;
+    if (_testing) {
+        _settings[@"s3Enabled"]=@NO;
+        _settings[@"overwrite"]=@NO;
+        _settings[@"watchEnabled"]=@NO;
+    }
+    _services=[[TAServices alloc] initWithDirectory:_directory];
+    _services.busy=^BOOL(NSString *file) {
+        for (NSDictionary *job in app.queue[@"jobs"]) if ([job[@"source"] isEqual:file] && [@[@"queued",@"processing"] containsObject:job[@"state"]]) return YES;
+        return NO;
+    };
+    _services.event=^(NSString *key,id payload){
+        if ([key isEqual:@"upload"]) {
+            for (NSDictionary *job in app.queue[@"jobs"]) if ([job[@"id"] isEqual:payload[@"id"]]) {
+                NSMutableDictionary *result=[job[@"result"] mutableCopy];
+                [result addEntriesFromDictionary:payload];
+                [app finish:job[@"id"] result:result]; break;
+            }
+        } else if ([key isEqual:@"watch"]) [app enqueue:@[payload] watch:YES];
+        else if ([key isEqual:@"watchFailed"]) { app.notice=Tr(payload); [app watch:NO]; }
+        else if ([key isEqual:@"history"]) [app dispatch:@"history" values:@{@"historyAction":payload}];
+        else if ([key isEqual:@"openMain"]) [app show];
+        else if ([key isEqual:@"notificationDiagnostics"]) { app.diagnostics=payload; if ([app.pane isEqual:@"automation"]) [app settingsView]; }
+    };
+    [self menu]; [self render];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){ [app render]; }];
+    [NSDistributedNotificationCenter.defaultCenter addObserverForName:@"AppleInterfaceThemeChangedNotification" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){ [app render]; [app settingsView]; }];
+#ifdef TA_UI_TEST
+    extern void TestUI(Tiny *);
+    TestUI(self);
+    exit(0);
+#endif
+    if (_testing) {
+        NSPasteboard *board=[NSPasteboard pasteboardWithUniqueName];
+        [board writeObjects:@[[NSURL fileURLWithPath:env[@"TINY_ASSETS_QA_DROP"]]]];
+        [(DropView *)_window.contentView acceptDrop:board];
+        [board releaseGlobally];
+    } else {
+        [self show];
+        if ([_settings[@"watchEnabled"] boolValue]) [self watch:YES];
+    }
+}
+@end
+
+static int cli(NSArray *args) {
+    NSData *inData=Bytes(args);
+    NSMutableData *out=[NSMutableData dataWithLength:inData.length*3+4096];
+    size_t n=ta_cli(inData.bytes,inData.length,out.mutableBytes,out.length);
+    if (!n || n>out.length) return 2;
+    out.length=n;
+    NSDictionary *parsed=JSON(out);
+    NSMutableDictionary *options=[app.settings mutableCopy];
+    [options addEntriesFromDictionary:parsed[@"options"]];
+    options[@"s3Enabled"]=parsed[@"s3"];
+    app.settings=options;
+    if ([parsed[@"error"] length]) {
+        fprintf(stderr,"%s\n",[Tr(parsed[@"error"]) stringByReplacingOccurrencesOfString:@"{value}" withString:parsed[@"argument"]].UTF8String);
+        return 2;
+    }
+    if ([parsed[@"help"] boolValue]) {
+        puts([Tr(@"cli.usage") stringByReplacingOccurrencesOfString:@"pnpm compress" withString:@"tiny-assets"].UTF8String);
+        return 0;
+    }
+    if (!Preset(options) || ([options[@"resizeEnabled"] boolValue] && [options[@"resizeMode"] isEqual:@"dimensions"] &&
+        ![options[@"resizeMethod"] isEqual:@"scale"] && [options[@"width"] longLongValue]*[options[@"height"] longLongValue]>256000000)) {
+        fprintf(stderr,"%s\n",Tr(@"error.pixelLimit").UTF8String);
+        return 2;
+    }
+    NSArray *files=TAFiles(parsed[@"paths"]);
+    if (!files.count) { fprintf(stderr,"%s\n",Tr(@"error.noImages").UTF8String); return 1; }
+    int code=0;
+    for (NSString *file in files) @autoreleasepool {
+        NSDictionary *result=TACompress(file,options);
+        if (result[@"error"]) {
+            fprintf(stderr,"%s: %s\n",file.UTF8String,Tr(result[@"error"]).UTF8String);
+            code=1; continue;
+        }
+        printf("%s\t%s\t%s → %s\t%s\n",Tr([result[@"skipped"] boolValue]?@"queue.noReduction":@"common.done").UTF8String,file.lastPathComponent.UTF8String,
+            TASize([result[@"originalBytes"] longLongValue]).UTF8String,TASize([result[@"outputBytes"] longLongValue]).UTF8String,[result[@"outputPath"] UTF8String]);
+        if ([parsed[@"s3"] boolValue]) {
+            NSDictionary *env=NSProcessInfo.processInfo.environment;
+            NSString *remote=TAPutObject(options,result,@{@"accessKeyId":env[@"AWS_ACCESS_KEY_ID"]?:@"",
+                @"secretAccessKey":env[@"AWS_SECRET_ACCESS_KEY"]?:@"",@"sessionToken":env[@"AWS_SESSION_TOKEN"]?:@""});
+            if ([remote hasPrefix:@"s3://"]) puts(remote.UTF8String);
+            else { fprintf(stderr,"%s\n",Tr(remote).UTF8String); code=1; }
+        }
+    }
+    return code;
+}
+
+int main(int argc, char **argv) {
+    @autoreleasepool {
+#ifdef TA_UI_TEST
+        if (!NSProcessInfo.processInfo.environment[@"TINY_ASSETS_DATA"]) return 2;
+#endif
+        if (vips_init(argv[0])) return 1;
+        vips_cache_set_max(0);
+        config=Read([NSBundle.mainBundle pathForResource:@"config" ofType:@"json"]);
+        if (!config) return 1;
+        app=[Tiny new];
+        if (argc>1) return cli([NSProcessInfo.processInfo.arguments subarrayWithRange:NSMakeRange(1,argc-1)]);
+        [NSApplication sharedApplication];
+        NSApp.delegate=app;
+        [NSApp setActivationPolicy:NSProcessInfo.processInfo.environment[@"TINY_ASSETS_QA_DROP"]?NSApplicationActivationPolicyAccessory:NSApplicationActivationPolicyRegular];
+        [NSApp run];
+    }
+    return 0;
+}
