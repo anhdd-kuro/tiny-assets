@@ -13,6 +13,84 @@ static void Capture(NSView *view, NSRect rect, NSString *name) {
     [[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
         writeToFile:[NSProcessInfo.processInfo.environment[@"TINY_ASSETS_DATA"] stringByAppendingPathComponent:name] atomically:YES];
 }
+static NSTextField *QualityField(NSWindow *window) {
+    NSView *toggle=Find(window.contentView,@"autoParallel");
+    for (NSView *view in toggle.superview.subviews)
+        if ([view isKindOfClass:NSTextField.class] && [view.identifier isEqual:@"quality"]) return (NSTextField *)view;
+    return nil;
+}
+static void TestSettingsResize(NSWindow *window) {
+    NSRect original=window.frame;
+    NSView *toggle=Find(window.contentView,@"autoParallel");
+    CGFloat inset=NSWidth(window.contentView.bounds)-NSMaxX([toggle convertRect:toggle.bounds toView:window.contentView]);
+    NSTextField *quality=QualityField(window);
+    NSString *saved=quality.stringValue;
+    [quality scrollRectToVisible:quality.bounds];
+    [quality selectText:nil];
+    NSText *editor=quality.currentEditor;
+    NSCAssert(editor,@"Quality field did not enter editing");
+    editor.string=@"73";
+    editor.selectedRange=NSMakeRange(1,1);
+    for (int pass=0;pass<2;pass++) {
+        if (!pass) [window setContentSize:NSMakeSize(950,850)];
+        else [window setFrame:original display:YES];
+        [window displayIfNeeded];
+        NSView *root=window.contentView;
+        NSView *sidebar=Find(root,@"settings.sidebar");
+        NSCAssert(sidebar && NSMaxY(sidebar.frame)==NSHeight(root.bounds),@"Sidebar did not fill Settings height");
+        toggle=Find(root,@"autoParallel");
+        CGFloat right=NSMaxX([toggle convertRect:toggle.bounds toView:root]);
+        NSCAssert(fabs(NSWidth(root.bounds)-right-inset)<1,@"Settings controls lost right alignment");
+        editor=QualityField(window).currentEditor;
+        NSCAssert(editor && [editor.string isEqual:@"73"] && NSEqualRanges(editor.selectedRange,NSMakeRange(1,1)),
+                  @"Resize interrupted quality editing");
+        if (!pass) Capture(root,NSMakeRect(0,NSHeight(root.bounds)-220,NSWidth(root.bounds),220),@"settings-resize.png");
+    }
+    editor.string=saved;
+    [window makeFirstResponder:nil];
+}
+static void PressToolbar(NSWindow *window, NSString *key) {
+    for (NSToolbarItem *item in window.toolbar.items) {
+        if (![item.itemIdentifier isEqual:key]) continue;
+        NSCAssert(item.enabled,@"Disabled toolbar item %@",key);
+        BOOL sent=[NSApp sendAction:item.action to:item.target from:item];
+        NSCAssert(sent,@"Unhandled toolbar action %@",key);
+        return;
+    }
+    NSCAssert(NO,@"Missing toolbar item %@",key);
+}
+static void TestSettingsNavigation(Tiny *app) {
+    NSWindow *window=app.preferences;
+    PressToolbar(window,@"settings.sidebar");
+    NSCAssert(!Find(window.contentView,@"settings.sidebar") &&
+        NSWidth(window.contentView.subviews.lastObject.frame)==NSWidth(window.contentView.bounds),@"Sidebar still takes space");
+    PressToolbar(window,@"settings.sidebar");
+    [Find(window.contentView,@"pane.general") performClick:nil];
+    NSCAssert([app.pane isEqual:@"general"],@"Cannot open General after restoring sidebar");
+    PressToolbar(window,@"settings.back");
+    NSCAssert([app.pane isEqual:@"images"],@"Back did not restore Images");
+    PressToolbar(window,@"settings.forward");
+    NSCAssert([app.pane isEqual:@"general"],@"Forward did not restore General");
+    PressToolbar(window,@"settings.back");
+    NSCAssert([app.pane isEqual:@"images"],@"Back failed after forward");
+    [window displayIfNeeded];
+    NSView *frame=window.contentView.superview;
+    if (frame) Capture(frame,NSMakeRect(0,frame.isFlipped ? 0 : NSHeight(frame.bounds)-72,420,72),@"settings-toolbar.png");
+    for (NSString *key in @[@"quality.speed",@"quality.80"]) {
+        NSNumber *speed=@([key isEqual:@"quality.speed"]);
+        NSButton *choice=Find(window.contentView,key);
+        NSCAssert(choice,@"Missing compression mode %@",key);
+        [choice performClick:nil];
+        if (speed.boolValue) {
+            [window displayIfNeeded];
+            Capture(window.contentView,NSMakeRect(0,0,760,212),@"speed.png");
+        }
+        Tiny *loaded=[Tiny new];
+        for (Tiny *profile in @[app,loaded])
+            NSCAssert([profile.settings[@"quality"] isEqual:@80] && [profile.settings[@"speedPriority"] isEqual:speed],
+                      @"Compression mode did not persist for %@",key);
+    }
+}
 static void TestHistory(Tiny *app) {
     NSDictionary *saved=app.queue;
     NSMutableDictionary *queue=[saved mutableCopy];
@@ -75,6 +153,8 @@ void TestUI(Tiny *app) {
     [app changed];
     [app action:Button(@"",@"settings",app)];
     [app.window displayIfNeeded]; [app.preferences displayIfNeeded];
+    TestSettingsResize(app.preferences);
+    TestSettingsNavigation(app);
     NSScrollView *scroll=app.preferences.contentView.subviews.lastObject;
     [scroll.documentView scrollPoint:NSMakePoint(0,200)];
     [app.preferences displayIfNeeded];
@@ -109,6 +189,10 @@ void TestUI(Tiny *app) {
     app.pane=@"images"; [app settingsView];
     [app.preferences displayIfNeeded];
     Capture(app.preferences.contentView,NSMakeRect(0,0,760,340),@"blood-settings.png");
+    [Find(app.preferences.contentView,@"quality.speed") performClick:nil];
+    NSDictionary *speedPreset=Preset(app.settings);
+    NSCAssert([speedPreset[@"speedPriority"] boolValue],@"Speed missing from preset");
+    app.settings[@"speedPriority"]=@NO;
     app.settings[@"quality"]=@67;
     app.settings[@"format"]=@"webp";
     app.settings[@"overwrite"]=@YES;

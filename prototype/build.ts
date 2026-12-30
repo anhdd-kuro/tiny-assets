@@ -41,7 +41,7 @@ mkdirSync(join(licenses, 'libvips'), { recursive: true });
 for (const name of ['README.md', 'versions.json', 'package.json']) {
   copyFileSync(join(lib, '..', name), join(licenses, 'libvips', name));
 }
-writeFileSync(resources + '/config.json', JSON.stringify({ translations, defaults: { ...DEFAULT_SETTINGS, theme:'blood', backgroundStyle:'solid', cornerMode:'nearby', autoParallel:true }, directory: DATA_DIRECTORY }));
+writeFileSync(resources + '/config.json', JSON.stringify({ translations, defaults: { ...DEFAULT_SETTINGS, theme:'blood', backgroundStyle:'solid', cornerMode:'nearby', autoParallel:true, speedPriority:false }, directory: DATA_DIRECTORY }));
 const version = JSON.parse(readFileSync('../package.json','utf8')).version;
 writeFileSync(contents + '/Info.plist', `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

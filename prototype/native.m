@@ -158,13 +158,14 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
     if ([key isEqual:@"settings"] || [key isEqual:@"automation"]) {
         if (!self.preferences) {
             self.preferences=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,760,610)
-                styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable
+                styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
                 backing:NSBackingStoreBuffered defer:NO];
             self.preferences.releasedWhenClosed=NO;
+            [self setupSettingsToolbar];
             self.preferences.delegate=self;
             [self.preferences center];
         }
-        if ([key isEqual:@"automation"]) self.pane=key;
+        if ([key isEqual:@"automation"]) [self visitPane:key];
         [self settingsView]; [self.preferences makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES];
         return;
     }

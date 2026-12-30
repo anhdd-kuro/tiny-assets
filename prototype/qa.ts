@@ -87,6 +87,26 @@ try {
   await mkdir(seeds);
   const [pngSeed] = await fixtures(seeds);
   const sample = await readFile(pngSeed);
+  const probe = join(dir, 'mode.png');
+  await sharp(sample).resize(240,160).png({ compressionLevel:0 }).toFile(probe);
+  const balanced = new Map<string, Buffer>();
+  for (const [quality,speedPriority] of [[95,false],[60,false],[80,false],[80,true]] as const) {
+    await writeFile(join(profile,'settings.json'), JSON.stringify({ quality, speedPriority }));
+    for (const format of ['jpeg','webp','png','avif']) {
+      run(probe,false,0,['--format',format,'--output',out]);
+      const file = join(out,'mode-tinified.' + (format === 'jpeg' ? 'jpg' : format));
+      const bytes = await readFile(file);
+      const decoded = await sharp(bytes).raw().toBuffer({ resolveWithObject:true });
+      assert.deepEqual([decoded.info.width,decoded.info.height],[240,160]);
+      if (format === 'png' && quality === 95)
+        assert(decoded.data.equals(await sharp(probe).raw().toBuffer()));
+      if (speedPriority) assert(!bytes.equals(balanced.get(format)!), format + ' speed matched balanced');
+      else if (quality === 80) balanced.set(format,bytes);
+      await rm(file);
+    }
+  }
+  console.log('All four modes decoded in JPEG, PNG, WebP and AVIF');
+
   for (const name of ['first.png', 'second.png']) await writeFile(join(batch, name), sample);
   const settings = (autoParallel: boolean) => writeFile(join(profile, 'settings.json'),
     JSON.stringify({ autoParallel, notificationsEnabled: false, cornerEnabled: false }));

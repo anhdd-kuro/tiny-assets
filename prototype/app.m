@@ -295,6 +295,7 @@ static int cli(NSArray *args) {
     NSDictionary *parsed=JSON(out);
     NSMutableDictionary *options=[app.settings mutableCopy];
     [options addEntriesFromDictionary:parsed[@"options"]];
+    if (parsed[@"options"][@"quality"]) options[@"speedPriority"]=@NO;
     options[@"s3Enabled"]=parsed[@"s3"];
     app.settings=options;
     if ([parsed[@"error"] length]) {
