@@ -257,65 +257,12 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
 
 @implementation Tiny (Settings)
 
-- (void)setupSettingsToolbar {
-    self.pastPanes = [NSMutableArray array];
-    self.futurePanes = [NSMutableArray array];
-    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"settings.navigation"];
-    toolbar.delegate = self;
-    toolbar.displayMode = NSToolbarDisplayModeIconOnly;
-    self.preferences.toolbarStyle = NSWindowToolbarStyleUnified;
-    self.preferences.titleVisibility = NSWindowTitleHidden;
-    self.preferences.toolbar = toolbar;
-}
-
-- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
-    return @[@"settings.sidebar",@"settings.heading",@"settings.back",@"settings.forward",NSToolbarFlexibleSpaceItemIdentifier];
-}
-- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
-    return [self toolbarDefaultItemIdentifiers:toolbar];
-}
-- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key willBeInsertedIntoToolbar:(BOOL)flag {
-    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
-    item.autovalidates = NO;
-    item.bordered = NO;
-    item.label = Tr(key);
-    if ([key isEqual:@"settings.heading"]) {
-        item.view = Label(item.label,14,YES);
-    } else {
-        NSString *symbol = [key isEqual:@"settings.sidebar"] ? @"sidebar.left" : [key isEqual:@"settings.back"] ? @"arrow.left" : @"arrow.right";
-        item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:item.label];
-        item.toolTip = item.label;
-        item.target = self;
-        item.action = @selector(navigateSettings:);
-    }
-    return item;
-}
-
 - (void)visitPane:(NSString *)pane {
     if ([self.pane isEqual:pane]) return;
     [self.preferences makeFirstResponder:nil];
     [self.secrets removeAllObjects];
-    if (self.pane) [self.pastPanes addObject:self.pane];
-    [self.futurePanes removeAllObjects];
     self.pane = pane;
 }
-
-- (void)navigateSettings:(NSToolbarItem *)item {
-    [self.preferences makeFirstResponder:nil];
-    if ([item.itemIdentifier isEqual:@"settings.sidebar"]) {
-        self.sidebarHidden = !self.sidebarHidden;
-    } else {
-        BOOL back = [item.itemIdentifier isEqual:@"settings.back"];
-        NSMutableArray *from = back ? self.pastPanes : self.futurePanes;
-        if (!from.count) return;
-        [(back ? self.futurePanes : self.pastPanes) addObject:self.pane];
-        [self.secrets removeAllObjects];
-        self.pane = from.lastObject;
-        [from removeLastObject];
-    }
-    [self settingsView];
-}
-
 
 - (void)settingsView {
     NSWindow *window = self.preferences;
@@ -327,17 +274,7 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     NSScrollView *previous = [old.subviews.lastObject isKindOfClass:NSScrollView.class] ? (id)old.subviews.lastObject : nil;
     CGFloat offset = [old.identifier isEqual:self.pane] ? previous.contentView.bounds.origin.y : 0;
     BOOL editing = [old.identifier isEqual:self.pane] && [window.firstResponder isKindOfClass:NSTextView.class];
-    for (NSToolbarItem *item in window.toolbar.items) {
-        NSString *key = item.itemIdentifier;
-        if (![key hasPrefix:@"settings."]) continue;
-        item.label = Tr(key);
-        if ([key isEqual:@"settings.heading"]) {
-            [(NSTextField *)item.view setStringValue:item.label];
-            [(NSTextField *)item.view sizeToFit];
-        } else item.toolTip = item.label;
-        if ([key isEqual:@"settings.back"]) item.enabled = self.pastPanes.count > 0;
-        if ([key isEqual:@"settings.forward"]) item.enabled = self.futurePanes.count > 0;
-    }
+    [self updateHeader:window];
     NSSize size = old.bounds.size;
     TAForm *root = [[TAForm alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)];
     root.identifier = self.pane;
@@ -349,13 +286,11 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
     NSColor *ink = ComponentColor(@"ink");
     NSColor *hairline = ComponentColor(@"line");
     root.layer.backgroundColor = canvas.CGColor;
-    CGFloat sidebarWidth = self.sidebarHidden ? 0 : 178;
-    if (!self.sidebarHidden) {
-        NSView *sidebar = plate(root,NSMakeRect(0,0,177,size.height),0,surface);
-        sidebar.identifier = @"settings.sidebar";
-        sidebar.autoresizingMask = NSViewHeightSizable;
-        plate(root,NSMakeRect(177,0,1,size.height),0,hairline).autoresizingMask = NSViewHeightSizable;
-    }
+    CGFloat sidebarWidth = 178;
+    NSView *background = plate(root,NSMakeRect(0,0,sidebarWidth-1,size.height),0,surface);
+    background.identifier = @"settings.sidebar";
+    background.autoresizingMask = NSViewHeightSizable;
+    plate(root,NSMakeRect(sidebarWidth-1,0,1,size.height),0,hairline).autoresizingMask = NSViewHeightSizable;
     uint8_t nav[1024];
     size_t length = ta_sidebar(nav,sizeof nav);
     if (length > sizeof nav) return;
@@ -367,7 +302,6 @@ static CGFloat diagnostics(NSView *form, NSDictionary *info, CGFloat y) {
         if (parts.count != 3) continue;
         BOOL selected = [self.pane isEqual:parts[0]];
         if (selected) pageTitle = Tr(parts[1]);
-        if (self.sidebarHidden) continue;
         TARowButton *button = rowButton(self,Tr(parts[1]),[@"pane." stringByAppendingString:parts[0]],
             parts[2],selected,ink,surface);
         button.accessibilitySelected = selected;

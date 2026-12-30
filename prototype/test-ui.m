@@ -49,33 +49,33 @@ static void TestSettingsResize(NSWindow *window) {
     editor.string=saved;
     [window makeFirstResponder:nil];
 }
-static void PressToolbar(NSWindow *window, NSString *key) {
-    for (NSToolbarItem *item in window.toolbar.items) {
-        if (![item.itemIdentifier isEqual:key]) continue;
-        NSCAssert(item.enabled,@"Disabled toolbar item %@",key);
-        BOOL sent=[NSApp sendAction:item.action to:item.target from:item];
-        NSCAssert(sent,@"Unhandled toolbar action %@",key);
-        return;
-    }
-    NSCAssert(NO,@"Missing toolbar item %@",key);
+static void CaptureToolbar(NSWindow *window, NSString *name) {
+    [window displayIfNeeded];
+    NSView *frame=window.contentView.superview;
+    NSCAssert(frame,@"Missing frame for %@",name);
+    Capture(frame,NSMakeRect(0,frame.isFlipped ? 0 : NSHeight(frame.bounds)-72,NSWidth(frame.bounds),72),name);
 }
 static void TestSettingsNavigation(Tiny *app) {
     NSWindow *window=app.preferences;
-    PressToolbar(window,@"settings.sidebar");
-    NSCAssert(!Find(window.contentView,@"settings.sidebar") &&
-        NSWidth(window.contentView.subviews.lastObject.frame)==NSWidth(window.contentView.bounds),@"Sidebar still takes space");
-    PressToolbar(window,@"settings.sidebar");
     [Find(window.contentView,@"pane.general") performClick:nil];
-    NSCAssert([app.pane isEqual:@"general"],@"Cannot open General after restoring sidebar");
-    PressToolbar(window,@"settings.back");
-    NSCAssert([app.pane isEqual:@"images"],@"Back did not restore Images");
-    PressToolbar(window,@"settings.forward");
-    NSCAssert([app.pane isEqual:@"general"],@"Forward did not restore General");
-    PressToolbar(window,@"settings.back");
-    NSCAssert([app.pane isEqual:@"images"],@"Back failed after forward");
-    [window displayIfNeeded];
-    NSView *frame=window.contentView.superview;
-    if (frame) Capture(frame,NSMakeRect(0,frame.isFlipped ? 0 : NSHeight(frame.bounds)-72,420,72),@"settings-toolbar.png");
+    NSCAssert([app.pane isEqual:@"general"],@"Sidebar did not open General");
+    [Find(window.contentView,@"pane.images") performClick:nil];
+    NSCAssert([app.pane isEqual:@"images"],@"Sidebar did not restore Images");
+    CaptureToolbar(window,@"settings-toolbar.png");
+    CaptureToolbar(app.window,@"main-toolbar.png");
+    NSDictionary *queue = app.queue;
+    id watch = app.settings[@"watchEnabled"];
+    app.queue = @{@"jobs":@[@{}]};
+    app.settings[@"watchEnabled"] = @YES;
+    [app updateHeader:app.window];
+    CaptureToolbar(app.window,@"active-toolbar.png");
+    NSView *actions = app.window.toolbar.items.lastObject.view;
+    NSButton *add = Find(actions,@"files"), *folder = Find(actions,@"automation");
+    NSCAssert(add && folder && !add.hidden && !folder.hidden && Find(actions,@"settings"),@"Missing queue actions");
+    app.queue = queue;
+    app.settings[@"watchEnabled"] = watch;
+    [app updateHeader:app.window];
+    NSCAssert(add.hidden && folder.hidden,@"Stale queue actions");
     for (NSString *key in @[@"quality.speed",@"quality.80"]) {
         NSNumber *speed=@([key isEqual:@"quality.speed"]);
         NSButton *choice=Find(window.contentView,key);
