@@ -144,6 +144,17 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
             [actions addSubview:button];
         }
         [root addSubview:actions];
+        // Sits beside the traffic lights, on the same centerline as the actions.
+        NSView *heading = [[NSView alloc] initWithFrame:NSMakeRect(80,NSHeight(root.bounds)-31,180,30)];
+        heading.autoresizingMask = NSViewMinYMargin;
+        NSImageView *logo = [NSImageView imageViewWithImage:Mascot(self.settings)];
+        logo.frame = NSMakeRect(0,4,22,22);
+        [heading addSubview:logo];
+        NSTextField *title = Label(window.title,15,YES);
+        [title sizeToFit];
+        title.frameOrigin = NSMakePoint(30,round((30-NSHeight(title.frame))/2));
+        [heading addSubview:title];
+        [root addSubview:heading];
     }
     CGFloat width = 0;
     for (NSButton *button in actions.subviews.reverseObjectEnumerator) {
