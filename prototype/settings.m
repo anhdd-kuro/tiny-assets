@@ -1,9 +1,7 @@
 #import "app.h"
 
 NSFont *TAFont(CGFloat size, NSFontWeight weight) {
-    NSString *face = weight >= NSFontWeightSemibold ? @"JetBrainsMono-Bold" :
-        weight >= NSFontWeightMedium ? @"JetBrainsMono-Medium" : @"JetBrainsMono-Regular";
-    return [NSFont fontWithName:face size:size] ?: [NSFont monospacedSystemFontOfSize:size weight:weight];
+    return [NSFont systemFontOfSize:size weight:weight];
 }
 
 NSColor *ComponentColor(NSString *key) {

@@ -165,6 +165,8 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
 - (void)choose:(NSString *)kind {
     NSOpenPanel *panel=NSOpenPanel.openPanel;
     BOOL images=[kind isEqual:@"files"];
+    // The tray menu does not activate a menu bar app; without this the panel opens behind.
+    [NSApp activate];
     panel.canChooseDirectories=YES;
     panel.canChooseFiles=images;
     panel.allowsMultipleSelection=images;
@@ -179,6 +181,7 @@ static TAMainButton *MainButton(NSString *title, NSString *action, Tiny *app) {
     if ([key isEqual:@"open"]) { [self show]; return; }
     if ([key isEqual:@"files"]) { if (!self.preferences) [self choose:key]; return; }
     if ([key isEqual:@"help"]) {
+        [NSApp activate];
         NSAlert *alert=[NSAlert new];
         alert.messageText=Tr(@"help.message"); alert.informativeText=Tr(@"help.detail");
         [alert addButtonWithTitle:Tr(@"common.close")]; [alert runModal]; return;

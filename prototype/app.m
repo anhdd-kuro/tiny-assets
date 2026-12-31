@@ -240,7 +240,7 @@ static uint64_t parallelBudget(NSDictionary *options) {
     [self persist:_settings file:@"settings.json"];
     [self menu]; [self render]; [self settingsView];
 }
-// Only explicit user actions (Dock, tray, notifications) request app activation.
+// Only explicit user actions (launch, tray, notifications) request app activation.
 - (void)show {
     if (!NSApp.active) [NSApp activate];
     if (!_window.keyWindow) [_window makeKeyAndOrderFront:nil];
@@ -377,7 +377,7 @@ int main(int argc, char **argv) {
         if (argc>1) return cli([NSProcessInfo.processInfo.arguments subarrayWithRange:NSMakeRange(1,argc-1)]);
         [NSApplication sharedApplication];
         NSApp.delegate=app;
-        [NSApp setActivationPolicy:NSProcessInfo.processInfo.environment[@"TINY_ASSETS_QA_DROP"]?NSApplicationActivationPolicyAccessory:NSApplicationActivationPolicyRegular];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         [NSApp run];
     }
     return 0;

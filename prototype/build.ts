@@ -56,6 +56,7 @@ writeFileSync(contents + '/Info.plist', `<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>ja</string><string>vi</string></array>
 <key>NSHighResolutionCapable</key><true/>
+<key>LSUIElement</key><true/>
 </dict></plist>`);
 run('xcrun', ['clang', '-arch', 'arm64', `-mmacosx-version-min=${minimum}`, '-O2', '-Wall', '-Werror', '-fblocks', '-fobjc-arc', '-Ibin', 'vips.c', 'files.m', 'services.m', 'corner.m',
   ...(qa ? ['-DTA_UI_TEST','test-ui.m'] : []), 'native.m', 'settings.m', 'app.m', 'bin/tiny.a', dylib, '-Wl,-rpath,@loader_path/lib',
